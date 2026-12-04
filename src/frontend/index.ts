@@ -26,29 +26,6 @@ import type {LearningSourceState, NotesSourceState, WorkspaceSourceState} from '
 // 必需服务，目标 slot 由 ui-conversation 声明，因此 apply 会通过 slots.inject 等待它们
 export const inject = ['slots', 'sessions', 'workspaces', 'locale', 'uiWorkspace']
 
-// 桌面版会拦掉 window.open（一律 deny），所以要借 DSH 自己的右侧边栏浏览器标签页。
-// 注意这两个服务分工不同：sidebarRightTabs 只用来查 browser 标签有没有挂上，
-// 真正打开的是 sidebarRight.openTab。早先误把前者当打开接口，点了自然没反应
-interface SidebarTabsRegistry {
-    get(name: string): unknown
-}
-
-interface SidebarRightService {
-    openTab(name: string, options?: {params?: {url: string}; revealIfOpened?: boolean}): unknown
-}
-
-function openExternalUrl(ctx: ClientContext, url: string): boolean {
-    const registry = ctx.get('sidebarRightTabs') as SidebarTabsRegistry | undefined
-    const sidebar = ctx.get('sidebarRight') as SidebarRightService | undefined
-
-    if (registry === undefined || sidebar === undefined) return false
-    if (registry.get('browser') === undefined) return false
-
-    try { sidebar.openTab('browser', {params: {url}, revealIfOpened: true}); return true } catch { /* 交给宿主自己报错 */ }
-
-    return false
-}
-
 // 官方“当前选中会话”的 store：uiWorkspace 未公开它，只能按运行时形状取用
 interface MainSelectionStore {
     getSnapshot(): {readonly sessionId?: SessionId}
@@ -358,7 +335,7 @@ export function apply(ctx: ClientContext): void {
         name: CORDIS_SLOT_CONVERSATION_VIEW, id: LEARNING_VIEW_ID, order: 20, locale: NS, label: () => t('view.label'), store,
         inject: (sessionId, _): LearningViewInject => {
             if (mainSelection === null) queueMicrotask(() => reportSession(sessionId))
-            return {api: makeApi(sessionId), notes: makeNotes(), hooks: {learning: learningSource}, openExternal: (url: string) => openExternalUrl(ctx, url)}
+            return {api: makeApi(sessionId), notes: makeNotes(), hooks: {learning: learningSource}}
         },
     }, LearningView))
 
@@ -413,6 +390,6 @@ export function apply(ctx: ClientContext): void {
     // TIPS：挂载 IN-BAND工件展现 视图
     ctx.slots.inject(CORDIS_SLOT_TOOL_CALL_TOOLVIEW, () => ctx.slots.register({
         name: CORDIS_SLOT_TOOL_CALL_TOOLVIEW, key: 'present_artifact', locale: NS, store,
-        inject: (): PresentToolViewInject => ({resolveDescriptor: (cwd, callId) => resolveDescriptor(cwd, callId), abortRun: async descriptor => abortRun(descriptor.workspaceId, descriptor.kind === 'lesson' ? 'lessons' : descriptor.kind === 'review' ? 'reviews' : 'quizzes', descriptor.artifactId, descriptor.runId), openExternal: (url: string) => openExternalUrl(ctx, url)}),
+        inject: (): PresentToolViewInject => ({resolveDescriptor: (cwd, callId) => resolveDescriptor(cwd, callId), abortRun: async descriptor => abortRun(descriptor.workspaceId, descriptor.kind === 'lesson' ? 'lessons' : descriptor.kind === 'review' ? 'reviews' : 'quizzes', descriptor.artifactId, descriptor.runId)}),
     }, InBandPresentArtifactView))
 }

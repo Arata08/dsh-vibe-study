@@ -193,7 +193,7 @@ function defaultPaneHeight(): number {
 }
 
 export function LearningView(props: LearningViewProps) {
-    const {api, useLearning, useProjection, useStore, actions, t, sessionId, openExternal} = props
+    const {api, useLearning, useProjection, useStore, actions, t, sessionId} = props
     const learning = useLearning(source => source.learning)
     const projection = useProjection('dvlLearning') ?? {entered: false, activeOutlineId: null, delegatedFrom: null}
     const tab = useStore(state => state.tab)
@@ -296,7 +296,6 @@ export function LearningView(props: LearningViewProps) {
                         <span className={css.previewLabel}>{paneLabel}</span>
                         <span className={css.previewActions}>
                             <Button size="sm" variant="ghost" onClick={() => setPaneFull(value => !value)}>{paneFull ? '退出放大' : '放大'}</Button>
-                            <Button size="sm" variant="ghost" disabled={preview.runId !== undefined && paneRun?.state !== 'active'} onClick={() => { setPaneFull(false); if (!openExternal(new URL(paneUrl, location.href).href)) window.open(paneUrl, '_blank', 'noopener') }}>在外部打开</Button>
                             <Button size="sm" variant="ghost" onClick={() => actions.setPreview(null)}>{t('artifact.previewClose')}</Button>
                         </span>
                     </div>

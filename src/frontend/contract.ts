@@ -59,7 +59,6 @@ export interface LearningViewInject {
   readonly api: LearningApi
   readonly notes: NotesActions
   readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>} // hooks 通道必须使用内联字面量以满足 InjectFace 模式匹配
-  readonly openExternal: (url: string) => boolean // 借 DSH 的边栏浏览器标签页打开；不可用时返回 false，由调用方退回 window.open
 }
 
 // 学习视图完整 props
@@ -85,7 +84,6 @@ export type InteractionDialogProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_P
 export interface PresentToolViewInject {
   readonly resolveDescriptor: (cwd: string, callId: string) => Promise<ArtifactRunDescriptor | null> // 根据 cwd + callId 获取运行中展示的规范描述符
   readonly abortRun: (descriptor: ArtifactRunDescriptor) => Promise<void>
-  readonly openExternal: (url: string) => boolean // 借 DSH 的边栏浏览器标签页打开；不可用时返回 false，由调用方退回 window.open
 }
 
 // present_artifact 工具视图完整 props
