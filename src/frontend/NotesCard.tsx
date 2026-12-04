@@ -246,7 +246,7 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
                       </span>
                   </div>
 
-                  <div className={css.editor}>
+                  <div className={clsx(css.editor, css.editorFill)}>
                     <label className={css.field}>
                       <span className={css.fieldLabel}>{t('notes.folderName')}</span>
                       <select className={css.input} value={editor.folderId} onChange={event => { setEditor({...editor, folderId: event.target.value}) }}>
@@ -312,19 +312,17 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
               </div>
         )}
 
-        <Modal open={folderDialog !== null} onClose={() => { setFolderDialog(null) }} closeLabel={t('notes.cancel')} title={folderDialog?.mode === 'rename' ? t('card.notes.rename') : t('card.notes.addFolder')} footer={<><Button variant="outline" onClick={() => { setFolderDialog(null) }}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { void commitFolderDialog() }}>{t('notes.save')}</Button></>}>
+        <Modal className={css.dialogNarrow} open={folderDialog !== null} onClose={() => { setFolderDialog(null) }} closeLabel={t('notes.cancel')} title={folderDialog?.mode === 'rename' ? t('card.notes.rename') : t('card.notes.addFolder')} footer={<><Button variant="outline" onClick={() => { setFolderDialog(null) }}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { void commitFolderDialog() }}>{t('notes.save')}</Button></>}>
           {folderDialog !== null && (
-              <div className={css.editor}>
-                <label className={css.field}>
-                  <span className={css.fieldLabel}>{t('notes.folderName')}</span>
-                  <input className={css.input} autoFocus value={folderDialog.name} placeholder={t('notes.folderName.placeholder')} onChange={event => { setFolderDialog({...folderDialog, name: event.target.value}) }} onKeyDown={event => { if (event.key === 'Enter') void commitFolderDialog() }} />
-                </label>
+              <div className={css.dialogField}>
+                <span className={css.fieldLabel}>{t('notes.folderName')}</span>
+                <input className={css.input} autoFocus value={folderDialog.name} placeholder={t('notes.folderName.placeholder')} onChange={event => { setFolderDialog({...folderDialog, name: event.target.value}) }} onKeyDown={event => { if (event.key === 'Enter') void commitFolderDialog() }} />
               </div>
           )}
         </Modal>
 
-        <Modal open={confirmDialog !== null} onClose={() => { setConfirmDialog(null) }} closeLabel={t('notes.cancel')} title={t('card.notes.delete')} footer={<><Button variant="outline" onClick={() => { setConfirmDialog(null) }}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { const run = confirmDialog?.run; setConfirmDialog(null); run?.() }}>{t('card.notes.delete')}</Button></>}>
-          {confirmDialog !== null && <div className={css.editor}><p className={css.fieldLabel}>{confirmDialog.text}</p></div>}
+        <Modal className={css.dialogNarrow} open={confirmDialog !== null} onClose={() => { setConfirmDialog(null) }} closeLabel={t('notes.cancel')} title={t('card.notes.delete')} footer={<><Button variant="outline" onClick={() => { setConfirmDialog(null) }}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { const run = confirmDialog?.run; setConfirmDialog(null); run?.() }}>{t('card.notes.delete')}</Button></>}>
+          {confirmDialog !== null && <p className={css.dialogHint}>{confirmDialog.text}</p>}
         </Modal>
       </div>
   )

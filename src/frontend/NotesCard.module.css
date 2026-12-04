@@ -293,21 +293,47 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* 正文写成一大块，编辑时能一眼看到整段，而不是三行高的窄条 */
+/* 表单区：弹窗与浮窗共用这一列排布，只管字段的间距与对齐 */
 .editor {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 280px;
+}
+
+/* 浮窗里表单要吃掉剩余高度并在内部滚动；弹窗里不需要，故单列一个类，
+   不要把 overflow 与 flex:1 塞进 .editor，否则弹窗也被撑出滚动条 */
+.editorFill {
   flex: 1 1 auto;
   min-height: 0;
   padding: 12px 16px;
   overflow-y: auto;
-  min-width: 280px;
+  overscroll-behavior: contain;
 }
 
 .editorGrow {
   flex: 1 1 auto;
   min-height: 0;
+}
+
+/* 输入名字这类单字段小对话框：宿主默认 380px 宽、内边距偏大，
+   一行输入框会在中间显得空，故收窄一些并让字段占满一行 */
+.dialogNarrow {
+  width: min(420px, 92vw);
+}
+
+.dialogField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.dialogHint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .field {
