@@ -26,18 +26,25 @@ import type {LearningSourceState, NotesSourceState, WorkspaceSourceState} from '
 // 必需服务，目标 slot 由 ui-conversation 声明，因此 apply 会通过 slots.inject 等待它们
 export const inject = ['slots', 'sessions', 'workspaces', 'locale', 'uiWorkspace']
 
-// 桌面版会拦掉 window.open，但 DSH 自己的右侧边栏有一个能真正加载页面的 browser 标签页。
-// 拿到它就借它打开，拿不到（如纯浏览器部署）再退回 window.open
-interface SidebarBrowserService {
-    openTab(name: string, options?: {params?: {url: string}; revealIfOpened?: boolean}): void
+// 桌面版会拦掉 window.open（一律 deny），所以要借 DSH 自己的右侧边栏浏览器标签页。
+// 注意这两个服务分工不同：sidebarRightTabs 只用来查 browser 标签有没有挂上，
+// 真正打开的是 sidebarRight.openTab。早先误把前者当打开接口，点了自然没反应
+interface SidebarTabsRegistry {
+    get(name: string): unknown
+}
+
+interface SidebarRightService {
+    openTab(name: string, options?: {params?: {url: string}; revealIfOpened?: boolean}): unknown
 }
 
 function openExternalUrl(ctx: ClientContext, url: string): boolean {
-    const sidebar = ctx.get('sidebarRightTabs') as SidebarBrowserService | undefined
+    const registry = ctx.get('sidebarRightTabs') as SidebarTabsRegistry | undefined
+    const sidebar = ctx.get('sidebarRight') as SidebarRightService | undefined
 
-    if (sidebar !== undefined && typeof sidebar.openTab === 'function') {
-        try { sidebar.openTab('browser', {params: {url}}); return true } catch { /* 退回下面的 window.open */ }
-    }
+    if (registry === undefined || sidebar === undefined) return false
+    if (registry.get('browser') === undefined) return false
+
+    try { sidebar.openTab('browser', {params: {url}, revealIfOpened: true}); return true } catch { /* 交给宿主自己报错 */ }
 
     return false
 }
