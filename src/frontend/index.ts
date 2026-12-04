@@ -26,6 +26,22 @@ import type {LearningSourceState, NotesSourceState, WorkspaceSourceState} from '
 // 必需服务，目标 slot 由 ui-conversation 声明，因此 apply 会通过 slots.inject 等待它们
 export const inject = ['slots', 'sessions', 'workspaces', 'locale', 'uiWorkspace']
 
+// 桌面版会拦掉 window.open，但 DSH 自己的右侧边栏有一个能真正加载页面的 browser 标签页。
+// 拿到它就借它打开，拿不到（如纯浏览器部署）再退回 window.open
+interface SidebarBrowserService {
+    openTab(name: string, options?: {params?: {url: string}; revealIfOpened?: boolean}): void
+}
+
+function openExternalUrl(ctx: ClientContext, url: string): boolean {
+    const sidebar = ctx.get('sidebarRightTabs') as SidebarBrowserService | undefined
+
+    if (sidebar !== undefined && typeof sidebar.openTab === 'function') {
+        try { sidebar.openTab('browser', {params: {url}}); return true } catch { /* 退回下面的 window.open */ }
+    }
+
+    return false
+}
+
 // 官方“当前选中会话”的 store：uiWorkspace 未公开它，只能按运行时形状取用
 interface MainSelectionStore {
     getSnapshot(): {readonly sessionId?: SessionId}
@@ -390,6 +406,6 @@ export function apply(ctx: ClientContext): void {
     // TIPS：挂载 IN-BAND工件展现 视图
     ctx.slots.inject(CORDIS_SLOT_TOOL_CALL_TOOLVIEW, () => ctx.slots.register({
         name: CORDIS_SLOT_TOOL_CALL_TOOLVIEW, key: 'present_artifact', locale: NS, store,
-        inject: (): PresentToolViewInject => ({resolveDescriptor: (cwd, callId) => resolveDescriptor(cwd, callId), abortRun: async descriptor => abortRun(descriptor.workspaceId, descriptor.kind === 'lesson' ? 'lessons' : descriptor.kind === 'review' ? 'reviews' : 'quizzes', descriptor.artifactId, descriptor.runId)}),
+        inject: (): PresentToolViewInject => ({resolveDescriptor: (cwd, callId) => resolveDescriptor(cwd, callId), abortRun: async descriptor => abortRun(descriptor.workspaceId, descriptor.kind === 'lesson' ? 'lessons' : descriptor.kind === 'review' ? 'reviews' : 'quizzes', descriptor.artifactId, descriptor.runId), openExternal: (url: string) => openExternalUrl(ctx, url)}),
     }, InBandPresentArtifactView))
 }

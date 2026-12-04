@@ -33,8 +33,11 @@ function metaDescriptorOf(block: ToolResultNode): ArtifactRunDescriptor | null {
 // 不给 allow-same-origin：工件页在不透明源里运行，碰不到宿主页面的凭据与同源接口
 const FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals allow-popups'
 
-// 桌面版会拦掉 window.open：点「外部打开」没有任何反应。这里探测真实结果，被拦下就如实说
-function openExternal(url: string, onBlocked: () => void): void {
+// 桌面版会拦掉 window.open：点「外部打开」没有任何反应。
+// 先借 DSH 边栏的 browser 标签页打开；它不可用时才退回 window.open，仍被拦下就如实说明
+function openExternal(url: string, openExternalByHost: (url: string) => boolean, onBlocked: () => void): void {
+    if (openExternalByHost(url)) return
+
     let opened: Window | null = null
 
     try { opened = window.open(url, '_blank', 'noopener') } catch { opened = null }
@@ -42,7 +45,7 @@ function openExternal(url: string, onBlocked: () => void): void {
     if (opened === null) onBlocked()
 }
 
-export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescriptor, abortRun}: PresentToolViewProps) {
+export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescriptor, abortRun, openExternal: openExternalByHost}: PresentToolViewProps) {
     const settled = 'kind' in block
     const outcome = settled ? settleOutcomeOf(block) : null
     const [liveDescriptor, setLiveDescriptor] = useState<ArtifactRunDescriptor | null>(null)
@@ -114,7 +117,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
             <div className={css.header}>
                 <button type="button" className={css.summary} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><span className={css.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span><span className={css.title}>{descriptor?.title ?? t('present.title')}</span><span className={css.sep} aria-hidden>·</span><span className={css.outcome}>{status}</span></button>
                 <div className={css.actions}>
-                    <button type="button" className={css.miniButton} disabled={descriptor === null || !runCanRemainActive} onClick={() => { if (descriptor !== null && runCanRemainActive) openExternal(descriptor.url, () => setExternalBlocked(true)) }}>{externalBlocked ? t('present.openExternalBlocked') : t('present.openExternal')}</button>
+                    <button type="button" className={css.miniButton} disabled={descriptor === null || !runCanRemainActive} onClick={() => { if (descriptor !== null && runCanRemainActive) openExternal(new URL(descriptor.url, window.location.href).href, openExternalByHost, () => setExternalBlocked(true)) }}>{externalBlocked ? t('present.openExternalBlocked') : t('present.openExternal')}</button>
                     {runCanRemainActive && descriptor !== null && <button type="button" className={css.miniButton} disabled={aborting} onClick={() => void abort()}>{aborting ? '处理中' : '放弃'}</button>}
                     {expanded && descriptor !== null && runCanRemainActive && <button type="button" className={css.miniButton} onClick={() => setFrameKey(key => key + 1)}>{t('present.refresh')}</button>}
                     {expanded && descriptor !== null && <button type="button" className={css.miniButton} onClick={() => setFullscreen(value => !value)}>{fullscreen ? t('present.exitFullscreen') : t('present.fullscreen')}</button>}
