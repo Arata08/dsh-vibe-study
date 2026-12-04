@@ -132,14 +132,152 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* 宿主 Modal 的卡片宽度写死 min(380px, 100%)，编辑笔记塞在里面又窄又矮。
-   用 Modal 的 className 撑开它：宽度按内容取，高度跟视口走，向下可再拉大。
-   宿主把 css.dialog 放在前、我们的类在后，同优先级下后者胜出 */
-.wideModal.wideModal {
-  width: min(1080px, 94vw);
-  max-width: min(1080px, 94vw);
-  max-height: 88vh;
+/* 宿主的 Modal 卡片尺寸与位置都写死（宽 min(380px,100%)、居中且不可动），
+   撑不开也拖不动，故改用 headless 自绘浮窗：位置与大小交给内层 .floating，
+   外层这些类只负责抹掉宿主卡片的外框、内边距与阴影 */
+.floatingModal {
+  width: auto;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  gap: 0;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  overflow: visible;
+}
+
+.floatingContent {
+  display: contents;
+}
+
+/* 浮窗本体：固定在遮罩里，位置与大小由行内样式给出 */
+.floating {
+  position: fixed;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 520px;
+  min-height: 360px;
+  border: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
+  border-radius: var(--dsw-radius-panel);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-prominent);
   overflow: hidden;
+}
+
+/* 最大化时铺满视口，留出边距让遮罩露出来 */
+.floating[data-maximized] {
+  inset: 24px;
+  width: auto;
+  height: auto;
+}
+
+/* 标题栏兼拖动区，按住可移动整个窗口 */
+.floatingBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+.floatingTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floatingActions {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.floatingButton {
+  padding: 4px 10px;
+  border: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.floatingButton:hover {
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+}
+
+.floatingFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 0 16px 16px;
+}
+
+/* 右下角的拉伸把手 */
+.resizeGrip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(135deg, transparent 0 50%, var(--dsw-alias-border-l2-darkmode-thin) 50% 58%, transparent 58% 70%, var(--dsw-alias-border-l2-darkmode-thin) 70% 78%, transparent 78%);
+}
+
+/* 正文占满剩余空间，写长笔记时不被压扁 */
+.fieldGrow {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.fieldGrow .textarea {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 查看态：把笔记内容按段落铺开，能一直往下读 */
+.reading {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 16px;
+}
+
+.readingTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.readingTag {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+}
+
+.readingBody {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--dsw-alias-label-primary);
 }
 
 /* 正文写成一大块，编辑时能一眼看到整段，而不是三行高的窄条 */
@@ -147,6 +285,10 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 16px;
+  overflow-y: auto;
   min-width: 280px;
 }
 

@@ -68,6 +68,11 @@ export type VibeLearningKey =
   | 'notes.access.readwrite'
   | 'notes.editor.title.new'
   | 'notes.editor.title.edit'
+  | 'notes.view'
+  | 'notes.maximize'
+  | 'notes.restore'
+  | 'notes.resize'
+  | 'notes.emptyContent'
   | 'notes.deleteNote.title'
   | 'notes.cancel'
   | 'notes.save'
@@ -152,6 +157,11 @@ export const zh: Record<VibeLearningKey, string> = {
   'notes.access.readwrite': '可读写',
   'notes.editor.title.new': '新建笔记',
   'notes.editor.title.edit': '编辑笔记',
+  'notes.view': '查看',
+  'notes.maximize': '放大',
+  'notes.restore': '还原',
+  'notes.resize': '拖动调整窗口大小',
+  'notes.emptyContent': '这篇笔记还没有正文',
   'notes.deleteNote.title': '删除笔记',
   'notes.cancel': '取消',
   'notes.save': '保存',
@@ -232,6 +242,11 @@ export const en: Record<VibeLearningKey, string> = {
   'notes.access.readwrite': 'Read-write',
   'notes.editor.title.new': 'New note',
   'notes.editor.title.edit': 'Edit note',
+  'notes.view': 'View',
+  'notes.maximize': 'Maximize',
+  'notes.restore': 'Restore',
+  'notes.resize': 'Drag to resize',
+  'notes.emptyContent': 'This note has no body yet',
   'notes.deleteNote.title': 'Delete note',
   'notes.cancel': 'Cancel',
   'notes.save': 'Save',

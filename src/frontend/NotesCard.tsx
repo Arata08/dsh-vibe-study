@@ -10,6 +10,32 @@ import css from './NotesCard.module.css'
 // 笔记权限选项顺序，private 放最后
 const ACCESS_TIERS: readonly {value: NoteAccess; key: 'notes.access.readwrite' | 'notes.access.readable' | 'notes.access.private'}[] = [{value: 'readwrite', key: 'notes.access.readwrite'}, {value: 'readable', key: 'notes.access.readable'}, {value: 'private', key: 'notes.access.private'}]
 
+// 编辑窗口的位置与大小：宿主的 Modal 卡片尺寸与位置都写死，撑不开也拖不动，
+// 故编辑与查看都用 headless 自绘一个可拖动、可拉伸的浮窗
+interface WindowBox {
+  x: number
+  y: number
+  width: number
+  height: number
+  maximized: boolean
+}
+
+const WINDOW_MIN_WIDTH = 520
+const WINDOW_MIN_HEIGHT = 360
+const WINDOW_MARGIN = 24
+
+// 取一个居中、占视口大半的初始位置；最大化时则铺满留边
+function defaultWindow(maximized: boolean, current: WindowBox | null): WindowBox {
+  if (maximized) return {x: 0, y: 0, width: 0, height: 0, maximized: true}
+
+  const viewportWidth = typeof window === 'undefined' ? 1280 : window.innerWidth
+  const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight
+  const width = current?.width ?? Math.max(WINDOW_MIN_WIDTH, Math.min(1080, Math.round(viewportWidth * 0.78)))
+  const height = current?.height ?? Math.max(WINDOW_MIN_HEIGHT, Math.min(820, Math.round(viewportHeight * 0.74)))
+
+  return {x: Math.round((viewportWidth - width) / 2), y: Math.round((viewportHeight - height) / 2), width, height, maximized: false}
+}
+
 // 编辑器草稿，noteId 为 null 时表示新建笔记
 interface EditorDraft {
   noteId: string | null
@@ -43,6 +69,53 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
   const [error, setError] = useState(false)
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null)
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialog | null>(null)
+  const [viewer, setViewer] = useState<Note | null>(null)
+  const [box, setBox] = useState<WindowBox>(() => defaultWindow(false, null))
+  const [editing, setEditing] = useState(false)
+  const [reading, setReading] = useState(false)
+
+  // 拖动与拉伸共用一条指针链路：按下时记住起点，移动时按方向算新位置
+  const startDrag = (event: React.PointerEvent<HTMLElement>): void => {
+    if (box.maximized) return
+    const startX = event.clientX
+    const startY = event.clientY
+    const origin = {x: box.x, y: box.y}
+
+    const target = event.currentTarget as HTMLElement
+    target.setPointerCapture(event.pointerId)
+
+    const move = (moveEvent: PointerEvent): void => setBox(current => ({...current, x: origin.x + moveEvent.clientX - startX, y: origin.y + moveEvent.clientY - startY}))
+    const stop = (): void => {
+      target.removeEventListener('pointermove', move)
+      target.removeEventListener('pointerup', stop)
+      target.removeEventListener('pointercancel', stop)
+    }
+
+    target.addEventListener('pointermove', move)
+    target.addEventListener('pointerup', stop)
+    target.addEventListener('pointercancel', stop)
+  }
+
+  const startResize = (event: React.PointerEvent<HTMLElement>): void => {
+    if (box.maximized) return
+    event.stopPropagation()
+    const startX = event.clientX
+    const startY = event.clientY
+    const origin = {width: box.width, height: box.height}
+    const target = event.currentTarget as HTMLElement
+    target.setPointerCapture(event.pointerId)
+
+    const move = (moveEvent: PointerEvent): void => setBox(current => ({...current, width: Math.max(WINDOW_MIN_WIDTH, origin.width + moveEvent.clientX - startX), height: Math.max(WINDOW_MIN_HEIGHT, origin.height + moveEvent.clientY - startY)}))
+    const stop = (): void => {
+      target.removeEventListener('pointermove', move)
+      target.removeEventListener('pointerup', stop)
+      target.removeEventListener('pointercancel', stop)
+    }
+
+    target.addEventListener('pointermove', move)
+    target.addEventListener('pointerup', stop)
+    target.addEventListener('pointercancel', stop)
+  }
 
   const folders = notes?.folders ?? []
   const notesByFolder = (folderId: string): readonly Note[] => (notes?.notes ?? []).filter(note => note.folderId === folderId)
@@ -146,6 +219,7 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
                           {notesByFolder(folder.id).map(note => (
                               <div key={note.id} className={css.note}>
                                 <span className={css.noteTitle}>{note.title}</span>
+                                <button type="button" className={css.miniButton} onClick={() => { setViewer(note) }}>{t('notes.view')}</button>
                                 <button type="button" className={css.miniButton} onClick={() => { openEdit(note) }}>{t('notes.editor.title.edit')}</button>
                                 <button type="button" className={css.miniButton} onClick={() => { deleteNote(note.id) }}>{t('card.notes.delete')}</button>
                               </div>
@@ -157,39 +231,82 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
             </div>
         )}
 
-        <Modal className={css.wideModal} open={editor !== null} onClose={() => { setEditor(null) }} closeLabel={t('notes.cancel')} title={editor?.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')} footer={<><Button variant="outline" disabled={busy} onClick={() => { setEditor(null) }}>{t('notes.cancel')}</Button><Button variant="primary" disabled={busy} onClick={() => { void save() }}>{t('notes.save')}</Button></>}>
+        <Modal headless open={editor !== null} onClose={() => { setEditor(null) }} title={editor?.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')} className={css.floatingModal} contentClassName={css.floatingContent}>
           {editor !== null && (
-              <div className={css.editor}>
-                <label className={css.field}>
-                  <span className={css.fieldLabel}>{t('notes.folderName')}</span>
-                  <select className={css.input} value={editor.folderId} onChange={event => { setEditor({...editor, folderId: event.target.value}) }}>
-                    {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
-                  </select>
-                </label>
+              <div className={css.floating} style={box.maximized ? undefined : {left: box.x, top: box.y, width: box.width, height: box.height}} data-maximized={box.maximized || undefined}>
+                  <div className={css.floatingBar} onPointerDown={startDrag}>
+                      <span className={css.floatingTitle}>{editor.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')}</span>
+                      <span className={css.floatingActions}>
+                          <button type="button" className={css.floatingButton} onClick={() => { setBox(current => ({...current, maximized: !current.maximized})) }}>{box.maximized ? t('notes.restore') : t('notes.maximize')}</button>
+                          <button type="button" className={css.floatingButton} onClick={() => { setEditor(null) }}>{t('notes.cancel')}</button>
+                      </span>
+                  </div>
 
-                <label className={css.field}>
-                  <span className={css.fieldLabel}>{t('notes.note.title')}</span>
-                  <input className={css.input} value={editor.title} placeholder={t('notes.note.title.placeholder')} onChange={event => { setEditor({...editor, title: event.target.value}) }} />
-                </label>
+                  <div className={css.editor}>
+                    <label className={css.field}>
+                      <span className={css.fieldLabel}>{t('notes.folderName')}</span>
+                      <select className={css.input} value={editor.folderId} onChange={event => { setEditor({...editor, folderId: event.target.value}) }}>
+                        {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                      </select>
+                    </label>
 
-                <label className={css.field}>
-                  <span className={css.fieldLabel}>{t('notes.note.markdown')}</span>
-                  <textarea className={clsx(css.input, css.textarea)} value={editor.markdown} onChange={event => { setEditor({...editor, markdown: event.target.value}) }} />
-                </label>
+                    <label className={css.field}>
+                      <span className={css.fieldLabel}>{t('notes.note.title')}</span>
+                      <input className={css.input} value={editor.title} placeholder={t('notes.note.title.placeholder')} onChange={event => { setEditor({...editor, title: event.target.value}) }} />
+                    </label>
 
-                <label className={css.field}>
-                  <span className={css.fieldLabel}>{t('notes.note.tags')}</span>
-                  <input className={css.input} value={editor.tags} placeholder={t('notes.note.tags.placeholder')} onChange={event => { setEditor({...editor, tags: event.target.value}) }} />
-                </label>
+                    <label className={clsx(css.field, css.fieldGrow)}>
+                      <span className={css.fieldLabel}>{t('notes.note.markdown')}</span>
+                      <textarea className={clsx(css.input, css.textarea)} value={editor.markdown} onChange={event => { setEditor({...editor, markdown: event.target.value}) }} />
+                    </label>
 
-                <label className={css.field}>
-                  <span className={css.fieldLabel}>{t('notes.note.access')}</span>
-                  <select className={css.input} value={editor.access} onChange={event => { setEditor({...editor, access: event.target.value as NoteAccess}) }}>
-                    {ACCESS_TIERS.map(tier => <option key={tier.value} value={tier.value}>{t(tier.key)}</option>)}
-                  </select>
-                </label>
+                    <label className={css.field}>
+                      <span className={css.fieldLabel}>{t('notes.note.tags')}</span>
+                      <input className={css.input} value={editor.tags} placeholder={t('notes.note.tags.placeholder')} onChange={event => { setEditor({...editor, tags: event.target.value}) }} />
+                    </label>
 
-                {error && <div className={css.error}>{t('notes.error')}</div>}
+                    <label className={css.field}>
+                      <span className={css.fieldLabel}>{t('notes.note.access')}</span>
+                      <select className={css.input} value={editor.access} onChange={event => { setEditor({...editor, access: event.target.value as NoteAccess}) }}>
+                        {ACCESS_TIERS.map(tier => <option key={tier.value} value={tier.value}>{t(tier.key)}</option>)}
+                      </select>
+                    </label>
+
+                    {error && <div className={css.error}>{t('notes.error')}</div>}
+                  </div>
+
+                  <div className={css.floatingFooter}>
+                      <Button variant="outline" disabled={busy} onClick={() => { setEditor(null) }}>{t('notes.cancel')}</Button>
+                      <Button variant="primary" disabled={busy} onClick={() => { void save() }}>{t('notes.save')}</Button>
+                  </div>
+
+                  <div className={css.resizeGrip} onPointerDown={startResize} title={t('notes.resize')}/>
+              </div>
+          )}
+        </Modal>
+
+        <Modal headless open={viewer !== null} onClose={() => setViewer(null)} title={viewer?.title ?? t('notes.view')} className={css.floatingModal} contentClassName={css.floatingContent}>
+          {viewer !== null && (
+              <div className={css.floating} data-reading="true" style={box.maximized ? undefined : {left: box.x, top: box.y, width: box.width, height: box.height}} data-maximized={box.maximized || undefined}>
+                  <div className={css.floatingBar} onPointerDown={startDrag}>
+                      <span className={css.floatingTitle}>{viewer.title}</span>
+                      <span className={css.floatingActions}>
+                          <button type="button" className={css.floatingButton} onClick={() => { setBox(current => ({...current, maximized: !current.maximized})) }}>{box.maximized ? t('notes.restore') : t('notes.maximize')}</button>
+                          <button type="button" className={css.floatingButton} onClick={() => setViewer(null)}>{t('artifact.previewClose')}</button>
+                      </span>
+                  </div>
+
+                  <div className={css.reading}>
+                      {viewer.tags.length > 0 && <div className={css.readingTags}>{viewer.tags.map(tag => <span key={tag} className={css.readingTag}>{tag}</span>)}</div>}
+                      <div className={css.readingBody}>{viewer.markdown === '' ? t('notes.emptyContent') : viewer.markdown}</div>
+                  </div>
+
+                  <div className={css.floatingFooter}>
+                      <Button variant="outline" onClick={() => setViewer(null)}>{t('artifact.previewClose')}</Button>
+                      <Button variant="primary" onClick={() => { const note = viewer; setViewer(null); openEdit(note) }}>{t('notes.editor.title.edit')}</Button>
+                  </div>
+
+                  <div className={css.resizeGrip} onPointerDown={startResize} title={t('notes.resize')}/>
               </div>
           )}
         </Modal>
