@@ -157,7 +157,7 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
             </div>
         )}
 
-        <Modal open={editor !== null} onClose={() => { setEditor(null) }} closeLabel={t('notes.cancel')} title={editor?.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')} footer={<><Button variant="outline" disabled={busy} onClick={() => { setEditor(null) }}>{t('notes.cancel')}</Button><Button variant="primary" disabled={busy} onClick={() => { void save() }}>{t('notes.save')}</Button></>}>
+        <Modal className={css.wideModal} open={editor !== null} onClose={() => { setEditor(null) }} closeLabel={t('notes.cancel')} title={editor?.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')} footer={<><Button variant="outline" disabled={busy} onClick={() => { setEditor(null) }}>{t('notes.cancel')}</Button><Button variant="primary" disabled={busy} onClick={() => { void save() }}>{t('notes.save')}</Button></>}>
           {editor !== null && (
               <div className={css.editor}>
                 <label className={css.field}>

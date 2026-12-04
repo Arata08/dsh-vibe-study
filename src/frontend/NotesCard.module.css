@@ -132,11 +132,27 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* 宿主 Modal 的卡片宽度写死 min(380px, 100%)，编辑笔记塞在里面又窄又矮。
+   用 Modal 的 className 撑开它：宽度按内容取，高度跟视口走，向下可再拉大。
+   宿主把 css.dialog 放在前、我们的类在后，同优先级下后者胜出 */
+.wideModal.wideModal {
+  width: min(1080px, 94vw);
+  max-width: min(1080px, 94vw);
+  max-height: 88vh;
+  overflow: hidden;
+}
+
+/* 正文写成一大块，编辑时能一眼看到整段，而不是三行高的窄条 */
 .editor {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 280px;
+}
+
+.editorGrow {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .field {
@@ -163,8 +179,10 @@
 }
 
 .textarea {
-  min-height: 120px;
+  min-height: 320px;
   resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.6;
 }
 
 .error {
