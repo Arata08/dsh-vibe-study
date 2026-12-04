@@ -169,11 +169,12 @@
   overflow: hidden;
 }
 
-/* 全屏时铺满视口，四边留 16px 让遮罩露出来。
+/* 全屏时铺满视口，但上沿要让开窗口自己的标题栏（桌面版 40px 的拖拽区），
+   否则标题栏会被窗口的最小化/最大化/关闭按钮压住。
    行内样式（left/top/width/height）优先级高于类选择器，全屏时组件已把行内样式撤掉；
    这里仍用 !important 兜住 min-width/min-height，否则 520×360 会把 inset 顶开 */
 .floating[data-maximized] {
-  inset: 16px !important;
+  inset: calc(var(--dsh-windows-titlebar-height, 0px) + 16px) 16px 16px 16px !important;
   width: auto !important;
   height: auto !important;
   min-width: 0 !important;
