@@ -52,6 +52,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
     const [aborting, setAborting] = useState(false)
     const [manuallyAborted, setManuallyAborted] = useState(false)
     const [externalBlocked, setExternalBlocked] = useState(false)
+    const [fullscreen, setFullscreen] = useState(false)
     const descriptor = settled ? metaDescriptorOf(block) : liveDescriptor
     const runCanRemainActive = (!settled || outcome === 'timed-out' || outcome === 'interrupted') && !manuallyAborted
 
@@ -80,6 +81,16 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
         }
     }, [settled, cwd, callId, resolveDescriptor])
 
+    // 会话列宽由 DSH 自己的拖拽条控制，默认只有窗口的六成多：课件要在小窗口里也读得下去，故给一个铺满视口的开关
+    useEffect(() => {
+        if (!fullscreen) return
+
+        const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') setFullscreen(false) }
+
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [fullscreen])
+
     const abort = async (): Promise<void> => {
         if (descriptor === null) return
         setAborting(true)
@@ -95,13 +106,14 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
     const status = manuallyAborted ? `${settledStatus} · Run 已放弃` : settledStatus
 
     return (
-        <div className={css.root} data-settled={settled || undefined} data-outcome={outcome ?? 'running'}>
+        <div className={css.root} data-settled={settled || undefined} data-outcome={outcome ?? 'running'} data-fullscreen={fullscreen || undefined}>
             <div className={css.header}>
                 <button type="button" className={css.summary} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><span className={css.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span><span className={css.title}>{descriptor?.title ?? t('present.title')}</span><span className={css.sep} aria-hidden>·</span><span className={css.outcome}>{status}</span></button>
                 <div className={css.actions}>
                     <button type="button" className={css.miniButton} disabled={descriptor === null || !runCanRemainActive} onClick={() => { if (descriptor !== null && runCanRemainActive) openExternal(descriptor.url, () => setExternalBlocked(true)) }}>{externalBlocked ? t('present.openExternalBlocked') : t('present.openExternal')}</button>
                     {runCanRemainActive && descriptor !== null && <button type="button" className={css.miniButton} disabled={aborting} onClick={() => void abort()}>{aborting ? '处理中' : '放弃'}</button>}
                     {expanded && descriptor !== null && runCanRemainActive && <button type="button" className={css.miniButton} onClick={() => setFrameKey(key => key + 1)}>{t('present.refresh')}</button>}
+                    {expanded && descriptor !== null && runCanRemainActive && <button type="button" className={css.miniButton} onClick={() => setFullscreen(value => !value)}>{fullscreen ? t('present.exitFullscreen') : t('present.fullscreen')}</button>}
                     <button type="button" className={css.miniButton} onClick={() => setExpanded(value => !value)}>{expanded ? t('present.collapse') : t('present.expand')}</button>
                 </div>
             </div>

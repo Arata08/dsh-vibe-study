@@ -40,6 +40,8 @@ export type VibeLearningKey =
   | 'present.outcome.error'
   | 'present.openExternal'
   | 'present.openExternalBlocked'
+  | 'present.fullscreen'
+  | 'present.exitFullscreen'
   | 'present.refresh'
   | 'present.collapse'
   | 'present.expand'
@@ -123,6 +125,8 @@ export const zh: Record<VibeLearningKey, string> = {
   'present.outcome.error': '失败',
   'present.openExternal': '外部打开',
   'present.openExternalBlocked': '桌面版不支持外部打开，请在下方作答',
+  'present.fullscreen': '放大',
+  'present.exitFullscreen': '缩小',
   'present.refresh': '刷新',
   'present.collapse': '收起',
   'present.expand': '展开',
@@ -202,6 +206,8 @@ export const en: Record<VibeLearningKey, string> = {
   'present.outcome.error': 'Failed',
   'present.openExternal': 'Open',
   'present.openExternalBlocked': 'Not available on desktop; answer below',
+  'present.fullscreen': 'Expand',
+  'present.exitFullscreen': 'Shrink',
   'present.refresh': 'Refresh',
   'present.collapse': 'Collapse',
   'present.expand': 'Expand',
