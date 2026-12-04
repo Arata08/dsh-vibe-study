@@ -20,6 +20,19 @@ interface EditorDraft {
   access: NoteAccess
 }
 
+// 桌面版不提供 window.prompt 与 window.confirm：它们要么抛错，要么毫无反应
+// 故输入与确认都用自己的 Modal，不用原生弹窗
+interface FolderDialog {
+  mode: 'add' | 'rename'
+  folderId: string
+  name: string
+}
+
+interface ConfirmDialog {
+  text: string
+  run: () => void
+}
+
 // TIPS：常驻展现。渲染可折叠的笔记卡片
 export function NotesCard({useNotes, card, t}: NotesCardProps) {
   const notesDomain = useNotes(s => s.notes)
@@ -28,13 +41,28 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
   const [editor, setEditor] = useState<EditorDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null)
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialog | null>(null)
 
   const folders = notes?.folders ?? []
   const notesByFolder = (folderId: string): readonly Note[] => (notes?.notes ?? []).filter(note => note.folderId === folderId)
 
-  const openNew = (): void => {
-    if (folders.length === 0) return
+  // 没有笔记夹时也要能开工：当场建一个默认夹，再直接打开新建笔记
+  // addFolder 不回传新夹，建完从重新拉取的状态里挑
+  const openNew = async (): Promise<void> => {
     setError(false)
+
+    if (folders.length === 0) {
+      try {
+        await card.notes.addFolder(t('notes.folderDefault'))
+        setEditor({noteId: null, folderId: '', title: '', markdown: '', tags: '', access: 'readwrite'})
+      } catch {
+        setError(true)
+      }
+
+      return
+    }
+
     setEditor({noteId: null, folderId: folders[0].id, title: '', markdown: '', tags: '', access: 'readwrite'})
   }
 
@@ -43,27 +71,31 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
     setEditor({noteId: note.id, folderId: note.folderId, title: note.title, markdown: note.markdown, tags: note.tags.join(', '), access: note.access})
   }
 
-  const addFolder = (): void => {
-    const name = window.prompt(t('notes.folderName'), '')
-    if (name === null || name.trim() === '') return
-    void card.notes.addFolder(name.trim()).catch(() => {})
+  const addFolder = (): void => setFolderDialog({mode: 'add', folderId: '', name: ''})
+
+  const renameFolder = (folderId: string, current: string): void => setFolderDialog({mode: 'rename', folderId, name: current})
+
+  // 笔记夹弹窗落定：新增或改名，名字为空则什么都不做
+  const commitFolderDialog = async (): Promise<void> => {
+    if (folderDialog === null) return
+
+    const name = folderDialog.name.trim()
+
+    if (name === '') return
+
+    setFolderDialog(null)
+
+    try {
+      if (folderDialog.mode === 'add') await card.notes.addFolder(name)
+      else await card.notes.renameFolder(folderDialog.folderId, name)
+    } catch {
+      setError(true)
+    }
   }
 
-  const renameFolder = (folderId: string, current: string): void => {
-    const name = window.prompt(t('notes.folderName'), current)
-    if (name === null || name.trim() === '' || name.trim() === current) return
-    void card.notes.renameFolder(folderId, name.trim()).catch(() => {})
-  }
+  const deleteFolder = (folderId: string): void => setConfirmDialog({text: t('card.notes.delete'), run: () => { void card.notes.deleteFolder(folderId).catch(() => { setError(true) }) }})
 
-  const deleteFolder = (folderId: string): void => {
-    if (!window.confirm(t('card.notes.delete'))) return
-    void card.notes.deleteFolder(folderId).catch(() => {})
-  }
-
-  const deleteNote = (noteId: string): void => {
-    if (!window.confirm(t('notes.deleteNote.title'))) return
-    void card.notes.deleteNote(noteId).catch(() => {})
-  }
+  const deleteNote = (noteId: string): void => setConfirmDialog({text: t('notes.deleteNote.title'), run: () => { void card.notes.deleteNote(noteId).catch(() => { setError(true) }) }})
 
   const save = async (): Promise<void> => {
     if (editor === null) return
@@ -73,9 +105,11 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
 
     try {
       const tags = editor.tags.split(',').map(part => part.trim()).filter(part => part !== '')
+      // 夹是刚建好、状态还没刷回来时，folderId 可能是空的，落到当前第一个夹
+      const folderId = editor.folderId !== '' ? editor.folderId : folders[0]?.id ?? ''
 
-      if (editor.noteId === null) await card.notes.addNote({folderId: editor.folderId, title: editor.title, markdown: editor.markdown, tags, access: editor.access})
-      else await card.notes.updateNote(editor.noteId, {folderId: editor.folderId, title: editor.title, markdown: editor.markdown, tags, access: editor.access})
+      if (editor.noteId === null) await card.notes.addNote({folderId, title: editor.title, markdown: editor.markdown, tags, access: editor.access})
+      else await card.notes.updateNote(editor.noteId, {folderId, title: editor.title, markdown: editor.markdown, tags, access: editor.access})
 
       setEditor(null)
     } catch {
@@ -98,7 +132,7 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
                   <>
                     <div className={css.toolbar}>
                       <Button size="sm" variant="outline" onClick={addFolder}>{t('card.notes.addFolder')}</Button>
-                      <Button size="sm" variant="primary" disabled={folders.length === 0} onClick={openNew}>{t('card.notes.addNote')}</Button>
+                      <Button size="sm" variant="primary" onClick={() => { void openNew() }}>{t('card.notes.addNote')}</Button>
                     </div>
 
                     {folders.length === 0 ? <div className={css.empty}>{t('card.notes.empty')}</div> : folders.map(folder => (
@@ -158,6 +192,21 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
                 {error && <div className={css.error}>{t('notes.error')}</div>}
               </div>
           )}
+        </Modal>
+
+        <Modal open={folderDialog !== null} onClose={() => { setFolderDialog(null) }} closeLabel={t('notes.cancel')} title={folderDialog?.mode === 'rename' ? t('card.notes.rename') : t('card.notes.addFolder')} footer={<><Button variant="outline" onClick={() => { setFolderDialog(null) }}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { void commitFolderDialog() }}>{t('notes.save')}</Button></>}>
+          {folderDialog !== null && (
+              <div className={css.editor}>
+                <label className={css.field}>
+                  <span className={css.fieldLabel}>{t('notes.folderName')}</span>
+                  <input className={css.input} autoFocus value={folderDialog.name} placeholder={t('notes.folderName.placeholder')} onChange={event => { setFolderDialog({...folderDialog, name: event.target.value}) }} onKeyDown={event => { if (event.key === 'Enter') void commitFolderDialog() }} />
+                </label>
+              </div>
+          )}
+        </Modal>
+
+        <Modal open={confirmDialog !== null} onClose={() => { setConfirmDialog(null) }} closeLabel={t('notes.cancel')} title={t('card.notes.delete')} footer={<><Button variant="outline" onClick={() => { setConfirmDialog(null) }}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { const run = confirmDialog?.run; setConfirmDialog(null); run?.() }}>{t('card.notes.delete')}</Button></>}>
+          {confirmDialog !== null && <div className={css.editor}><p className={css.fieldLabel}>{confirmDialog.text}</p></div>}
         </Modal>
       </div>
   )

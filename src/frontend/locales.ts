@@ -56,6 +56,7 @@ export type VibeLearningKey =
   | 'card.notes.delete'
   | 'notes.folderName'
   | 'notes.folderName.placeholder'
+  | 'notes.folderDefault'
   | 'notes.note.title'
   | 'notes.note.title.placeholder'
   | 'notes.note.markdown'
@@ -139,6 +140,7 @@ export const zh: Record<VibeLearningKey, string> = {
   'card.notes.delete': '删除',
   'notes.folderName': '笔记夹名称',
   'notes.folderName.placeholder': '输入名称',
+  'notes.folderDefault': '随手记',
   'notes.note.title': '标题',
   'notes.note.title.placeholder': '笔记标题',
   'notes.note.markdown': '正文（Markdown）',
@@ -218,6 +220,7 @@ export const en: Record<VibeLearningKey, string> = {
   'card.notes.delete': 'Delete',
   'notes.folderName': 'Folder name',
   'notes.folderName.placeholder': 'Enter a name',
+  'notes.folderDefault': 'Quick notes',
   'notes.note.title': 'Title',
   'notes.note.title.placeholder': 'Note title',
   'notes.note.markdown': 'Body (Markdown)',
