@@ -133,8 +133,8 @@
 }
 
 /* 宿主的 Modal 卡片尺寸与位置都写死（宽 min(380px,100%)、居中且不可动），
-   撑不开也拖不动，故改用 headless 自绘浮窗：位置与大小交给内层 .floating，
-   外层这些类只负责抹掉宿主卡片的外框、内边距与阴影 */
+   撑不开也拖不动，故不再用 Modal，直接 portal 到 body 自绘常驻浮窗。
+   这个类已无引用，保留仅为兼容旧构建，勿再使用 */
 .floatingModal {
   width: auto;
   max-width: none;
@@ -152,9 +152,11 @@
 }
 
 /* 浮窗本体：固定在遮罩里，位置与大小由行内样式给出 */
+/* 常驻浮窗：直接挂在本组件里，不再经宿主 Modal，故没有遮罩、点外面也不会关。
+   z-index 要压过会话列与侧边栏，否则会被盖住 */
 .floating {
   position: fixed;
-  z-index: 1;
+  z-index: 9500;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -293,7 +295,7 @@
   gap: 10px;
   flex: 1 1 auto;
   min-height: 0;
-  padding: 0 16px;
+  padding: 12px 16px;
   overflow-y: auto;
   min-width: 280px;
 }

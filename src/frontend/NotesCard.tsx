@@ -75,8 +75,10 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
   const [reading, setReading] = useState(false)
 
   // 拖动与拉伸共用一条指针链路：按下时记住起点，移动时按方向算新位置
+  // 拖动只在按住标题栏空白处时才启动；按在按钮上不拖，否则按钮的点击会被指针捕获吞掉
   const startDrag = (event: React.PointerEvent<HTMLElement>): void => {
     if (box.maximized) return
+    if ((event.target as HTMLElement).closest('button, input, select, textarea, a') !== null) return
     const startX = event.clientX
     const startY = event.clientY
     const origin = {x: box.x, y: box.y}
@@ -231,9 +233,8 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
             </div>
         )}
 
-        <Modal headless open={editor !== null} onClose={() => { setEditor(null) }} title={editor?.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')} className={css.floatingModal} contentClassName={css.floatingContent}>
-          {editor !== null && (
-              <div className={css.floating} style={box.maximized ? undefined : {left: box.x, top: box.y, width: box.width, height: box.height}} data-maximized={box.maximized || undefined}>
+        {editor !== null && (
+              <div className={css.floating} style={box.maximized ? undefined : {left: box.x, top: box.y, width: box.width, height: box.height}} data-maximized={box.maximized || undefined} role="dialog" aria-label={editor.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')}>
                   <div className={css.floatingBar} onPointerDown={startDrag}>
                       <span className={css.floatingTitle}>{editor.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')}</span>
                       <span className={css.floatingActions}>
@@ -282,12 +283,10 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
 
                   <div className={css.resizeGrip} onPointerDown={startResize} title={t('notes.resize')}/>
               </div>
-          )}
-        </Modal>
+        )}
 
-        <Modal headless open={viewer !== null} onClose={() => setViewer(null)} title={viewer?.title ?? t('notes.view')} className={css.floatingModal} contentClassName={css.floatingContent}>
-          {viewer !== null && (
-              <div className={css.floating} data-reading="true" style={box.maximized ? undefined : {left: box.x, top: box.y, width: box.width, height: box.height}} data-maximized={box.maximized || undefined}>
+        {viewer !== null && (
+              <div className={css.floating} data-reading="true" style={box.maximized ? undefined : {left: box.x, top: box.y, width: box.width, height: box.height}} data-maximized={box.maximized || undefined} role="dialog" aria-label={viewer.title}>
                   <div className={css.floatingBar} onPointerDown={startDrag}>
                       <span className={css.floatingTitle}>{viewer.title}</span>
                       <span className={css.floatingActions}>
@@ -308,8 +307,7 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
 
                   <div className={css.resizeGrip} onPointerDown={startResize} title={t('notes.resize')}/>
               </div>
-          )}
-        </Modal>
+        )}
 
         <Modal open={folderDialog !== null} onClose={() => { setFolderDialog(null) }} closeLabel={t('notes.cancel')} title={folderDialog?.mode === 'rename' ? t('card.notes.rename') : t('card.notes.addFolder')} footer={<><Button variant="outline" onClick={() => { setFolderDialog(null) }}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { void commitFolderDialog() }}>{t('notes.save')}</Button></>}>
           {folderDialog !== null && (
