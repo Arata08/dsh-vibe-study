@@ -346,8 +346,33 @@
   flex-direction: column;
   flex: 0 0 auto;
   height: 320px;
+  min-height: 160px;
   border-top: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-1);
+}
+
+/* 铺满视口：整块脱开面板流，盖住其他区域，Esc 或「退出放大」收回 */
+.preview[data-fullscreen] {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  height: auto;
+  max-height: none;
+  border-top: none;
+}
+
+/* 拖动条：贴在预览区上沿，鼠标移上去变上下箭头 */
+.previewResize {
+  flex-shrink: 0;
+  height: 6px;
+  margin-top: -3px;
+  cursor: row-resize;
+  background: transparent;
+  touch-action: none;
+}
+
+.previewResize:hover {
+  background: var(--dsw-alias-bg-layer-3);
 }
 
 .previewHeader {

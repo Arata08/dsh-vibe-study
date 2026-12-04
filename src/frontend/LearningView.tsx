@@ -1,6 +1,7 @@
 // 学习视图：只呈现后端学习快照并发送原子命令，不在前端维护第二套业务状态
 
-import {useCallback, useMemo, useState} from 'react'
+import {useCallback, useEffect, useMemo, useState} from 'react'
+import type {PointerEvent as ReactPointerEvent} from 'react'
 import clsx from 'clsx'
 import {Button, IconRefreshOutlineMedium, Modal} from '@deepseek-ai/dsh-client-ui-primitives'
 import type {LearningViewProps} from './contract.ts'
@@ -194,6 +195,8 @@ export function LearningView(props: LearningViewProps) {
     const preview = useStore(state => state.preview)
     const [refreshing, setRefreshing] = useState(false)
     const [dialog, setDialog] = useState<InbandDialog | null>(null)
+    const [paneHeight, setPaneHeight] = useState(320)
+    const [paneFull, setPaneFull] = useState(false)
     const setInbandTarget = (target: InbandTarget | null): void => setDialog(target === null ? null : {stage: 'session', target})
     const allArtifacts = learning.data === null ? [] : [...learning.data.lessons, ...learning.data.reviews, ...learning.data.quizzes]
     const currentSessionHasInband = allArtifacts.some(artifact => artifact.runs.some(run => run.inBandSessionId === String(sessionId)))
@@ -246,6 +249,28 @@ export function LearningView(props: LearningViewProps) {
     const paneUrl = preview === null ? null : preview.runId === undefined ? api.artifactUrl(preview.category, preview.artifactId) : api.runUrl(preview.category, preview.artifactId, preview.runId)
     const paneLabel = preview?.runId === undefined ? '只读预览' : paneRun?.state === 'active' ? '作答中' : '本次作答已结束'
 
+    // 拖预览区上沿调高度：越往上拉越高，夹在 160 到视口八成之间，免得把列表和工具栏挤没
+    const startResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
+        event.preventDefault()
+        const startY = event.clientY
+        const startHeight = paneHeight
+
+        const move = (moved: PointerEvent): void => setPaneHeight(Math.round(Math.min(Math.max(startHeight + (startY - moved.clientY), 160), Math.max(window.innerHeight * 0.8, 160))))
+        const stop = (): void => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop) }
+
+        window.addEventListener('pointermove', move)
+        window.addEventListener('pointerup', stop)
+    }
+
+    useEffect(() => {
+        if (!paneFull) return
+
+        const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') setPaneFull(false) }
+
+        window.addEventListener('keydown', onKey, true)
+        return () => window.removeEventListener('keydown', onKey, true)
+    }, [paneFull])
+
     return (
         <div className={css.frame}>
             <header className={css.toolbar}>
@@ -260,10 +285,12 @@ export function LearningView(props: LearningViewProps) {
             </div>
 
             {preview !== null && paneUrl !== null && (
-                <div className={css.preview}>
+                <div className={css.preview} data-fullscreen={paneFull || undefined} style={paneFull ? undefined : {height: paneHeight}}>
+                    <div className={css.previewResize} onPointerDown={startResize} title="拖动调整高度" role="separator" aria-orientation="horizontal"/>
                     <div className={css.previewHeader}>
                         <span className={css.previewLabel}>{paneLabel}</span>
                         <span className={css.previewActions}>
+                            <Button size="sm" variant="ghost" onClick={() => setPaneFull(value => !value)}>{paneFull ? '退出放大' : '放大'}</Button>
                             <Button size="sm" variant="ghost" disabled={preview.runId !== undefined && paneRun?.state !== 'active'} onClick={() => window.open(paneUrl, '_blank', 'noopener')}>在外部打开</Button>
                             <Button size="sm" variant="ghost" onClick={() => actions.setPreview(null)}>{t('artifact.previewClose')}</Button>
                         </span>
