@@ -111,6 +111,8 @@
   padding: 4px 8px;
   border-radius: 8px;
   background: var(--dsw-alias-bg-layer-1);
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 .urlLabel {
@@ -144,10 +146,12 @@
   overflow: auto;
 }
 
-/* 铺满视口：会话列默认只占窗口六成多，课件需要整屏时才读得舒服 */
+/* 铺满视口：会话列默认只占窗口六成多，课件需要整屏时才读得舒服
+   桌面版窗口顶部有 40px 拖拽条（app-region: drag），铺满后头部按钮正好压在它下面，
+   鼠标只会拖动窗口、点不到按钮。故从拖拽条下沿开始，并把整块摘出拖拽区 */
 .root[data-fullscreen] {
   position: fixed;
-  inset: 0;
+  inset: var(--dsh-windows-titlebar-height, 0) 0 0 0;
   z-index: 9000;
   display: flex;
   flex-direction: column;
@@ -157,6 +161,8 @@
   border-radius: 0;
   background: var(--dsw-alias-bg-layer-1);
   overflow: hidden;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 .root[data-fullscreen] .header {

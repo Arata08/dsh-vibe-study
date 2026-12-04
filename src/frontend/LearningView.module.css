@@ -351,14 +351,18 @@
   background: var(--dsw-alias-bg-layer-1);
 }
 
-/* 铺满视口：整块脱开面板流，盖住其他区域，Esc 或「退出放大」收回 */
+/* 铺满视口：整块脱开面板流，盖住其他区域，Esc 或「退出放大」收回
+   桌面版窗口顶部有 40px 的拖拽条（app-region: drag），铺满后正好压在它下面，
+   鼠标落在上面只会拖动窗口、点不到按钮，故从拖拽条下沿开始，并整块摘出拖拽区 */
 .preview[data-fullscreen] {
   position: fixed;
-  inset: 0;
+  inset: var(--dsh-windows-titlebar-height, 0) 0 0 0;
   z-index: 9000;
   height: auto;
   max-height: none;
   border-top: none;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 /* 拖动条：贴在预览区上沿，鼠标移上去变上下箭头 */
@@ -381,6 +385,8 @@
   justify-content: space-between;
   flex-shrink: 0;
   padding: 4px 8px;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 .previewActions {
