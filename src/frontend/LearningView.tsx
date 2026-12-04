@@ -22,6 +22,8 @@ interface ViewFace {
     onPreview: (category: ArtifactCategory, artifactId: string) => void
     onRun: (category: ArtifactCategory, artifactId: string, runId: string) => void
     onInband: (category: ArtifactCategory, artifactId: string, runId?: string) => void
+    // 桌面版不提供 window.confirm，删除确认统一走自己的弹窗
+    onConfirm: (text: string, run: () => void) => void
 }
 
 // 会话内呈现的目标归属哪个大纲：课程看绑定，复习看计划或临时期次，小测与游离工件无归属
@@ -81,7 +83,7 @@ function ArtifactBlock({artifact, category, face, deletable = false}: {artifact:
                     <Button size="sm" variant="outline" onClick={() => onPreview(category, artifact.artifactId)}>{t('artifact.preview')}</Button>
                     {activeRuns.length === 0 && <Button size="sm" variant="outline" disabled={creating} onClick={() => void createRun()}>{creating ? t('state.loading') : '直接作答'}</Button>}
                     {activeRuns.length === 0 && <Button size="sm" variant="primary" onClick={() => onInband(category, artifact.artifactId)}>{t('artifact.inband')}</Button>}
-                    {deletable && <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`确定删除工件「${artifact.title}」及其全部作答吗？`)) void api.deleteArtifact(category, artifact.artifactId) }}>删除</Button>}
+                    {deletable && <Button size="sm" variant="ghost" onClick={() => { face.onConfirm(`确定删除工件「${artifact.title}」及其全部作答吗？`, () => { void api.deleteArtifact(category, artifact.artifactId) }) }}>删除</Button>}
                 </div>
             </div>
 
@@ -113,7 +115,7 @@ function OutlineBlock({outline, state, active, face}: {outline: Outline; state: 
         <div className={css.outline}>
             <div className={css.outlineHeader}>
                 <button type="button" className={css.outlineToggle} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><span className={css.outlineChevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span><span className={css.outlineTitle}>{outline.title}</span>{active && <span className={css.badge}>{face.t('outlines.active')}</span>}<span className={css.outlineMeta}>{workflowLabel(outline)}</span></button>
-                <Button size="sm" variant="ghost" onClick={event => { event.stopPropagation(); if (window.confirm(`确定删除纲目「${outline.title}」及其独占附属工件吗？`)) void face.api.deleteOutline(outline.id) }}>删除</Button>
+                <Button size="sm" variant="ghost" onClick={event => { event.stopPropagation(); face.onConfirm(`确定删除纲目「${outline.title}」及其独占附属工件吗？`, () => { void face.api.deleteOutline(outline.id) }) }}>删除</Button>
             </div>
 
             {expanded && (
@@ -161,7 +163,7 @@ function ReviewPlanBlock({plan, face, onStart}: {plan: ReviewPlan; face: ViewFac
     const round = activeRound(plan)
     const dueAt = String(plan.card.due)
     const due = round === null && !Number.isNaN(Date.parse(dueAt)) && Date.parse(dueAt) <= Date.now()
-    return <div className={css.artifactBlock}><div className={css.cardRow}><span className={css.cardId}>{plan.lessonId}</span><span className={css.cardHistory}>{plan.rounds.filter(item => item.state === 'completed').length} 次已完成</span><span className={css.cardDue}>{round !== null ? `进行中 · ${round.id}` : due ? '已到期' : `计划于 ${new Date(dueAt).toLocaleString()}`}</span>{round === null && due && <Button size="sm" variant="primary" onClick={() => onStart(plan.id)}>开始复习</Button>}<Button size="sm" variant="outline" onClick={() => { if (window.confirm('删除计划并把历史工件转入临时复习区吗？')) void face.api.deleteReviewPlan(plan.id, true) }}>保留工件并删除计划</Button><Button size="sm" variant="ghost" onClick={() => { if (window.confirm('删除计划及其独占历史工件吗？')) void face.api.deleteReviewPlan(plan.id, false) }}>全部删除</Button></div><ul className={css.runList}>{plan.rounds.map(item => <li key={item.id} className={css.runRow}><span className={css.runId}>{item.id}</span><span className={css.outlineMeta}>{new Date(item.startedAt).toLocaleString()}</span><span className={css.metaBadge}>{item.state === 'active' ? '进行中' : '已完成'}</span>{item.artifactId !== undefined && <span className={css.metaBadge}>工件 {item.artifactId}</span>}{item.completedAt !== undefined && <span className={css.outlineMeta}>{new Date(item.completedAt).toLocaleString()}</span>}</li>)}</ul></div>
+    return <div className={css.artifactBlock}><div className={css.cardRow}><span className={css.cardId}>{plan.lessonId}</span><span className={css.cardHistory}>{plan.rounds.filter(item => item.state === 'completed').length} 次已完成</span><span className={css.cardDue}>{round !== null ? `进行中 · ${round.id}` : due ? '已到期' : `计划于 ${new Date(dueAt).toLocaleString()}`}</span>{round === null && due && <Button size="sm" variant="primary" onClick={() => onStart(plan.id)}>开始复习</Button>}<Button size="sm" variant="outline" onClick={() => { face.onConfirm('删除计划并把历史工件转入临时复习区吗？', () => { void face.api.deleteReviewPlan(plan.id, true) }) }}>保留工件并删除计划</Button><Button size="sm" variant="ghost" onClick={() => { face.onConfirm('删除计划及其独占历史工件吗？', () => { void face.api.deleteReviewPlan(plan.id, false) }) }}>全部删除</Button></div><ul className={css.runList}>{plan.rounds.map(item => <li key={item.id} className={css.runRow}><span className={css.runId}>{item.id}</span><span className={css.outlineMeta}>{new Date(item.startedAt).toLocaleString()}</span><span className={css.metaBadge}>{item.state === 'active' ? '进行中' : '已完成'}</span>{item.artifactId !== undefined && <span className={css.metaBadge}>工件 {item.artifactId}</span>}{item.completedAt !== undefined && <span className={css.outlineMeta}>{new Date(item.completedAt).toLocaleString()}</span>}</li>)}</ul></div>
 }
 
 function ReviewsTab({state, face, onStart}: {state: LearningDataDto; face: ViewFace; onStart: (planId: string) => void}) {
@@ -202,6 +204,7 @@ export function LearningView(props: LearningViewProps) {
     const [dialog, setDialog] = useState<InbandDialog | null>(null)
     const [paneHeight, setPaneHeight] = useState<number | null>(null)
     const [paneFull, setPaneFull] = useState(false)
+    const [confirmDialog, setConfirmDialog] = useState<{text: string; run: () => void} | null>(null)
     const setInbandTarget = (target: InbandTarget | null): void => setDialog(target === null ? null : {stage: 'session', target})
     const allArtifacts = learning.data === null ? [] : [...learning.data.lessons, ...learning.data.reviews, ...learning.data.quizzes]
     const currentSessionHasInband = allArtifacts.some(artifact => artifact.runs.some(run => run.inBandSessionId === String(sessionId)))
@@ -217,7 +220,7 @@ export function LearningView(props: LearningViewProps) {
 
     const onPreview = (category: ArtifactCategory, artifactId: string): void => actions.setPreview(preview?.category === category && preview.artifactId === artifactId && preview.runId === undefined ? null : {category, artifactId})
     const onRun = (category: ArtifactCategory, artifactId: string, runId: string): void => actions.setPreview({category, artifactId, runId})
-    const face: ViewFace = {t, api, onPreview, onRun, onInband: (category, artifactId, runId) => setInbandTarget({kind: 'artifact', category, artifactId, ...(runId === undefined ? {} : {runId})})}
+    const face: ViewFace = {t, api, onPreview, onRun, onInband: (category, artifactId, runId) => setInbandTarget({kind: 'artifact', category, artifactId, ...(runId === undefined ? {} : {runId})}), onConfirm: (text, run) => setConfirmDialog({text, run})}
 
     const deliver = async (target: InbandTarget, targetSessionId: string, mode: PanelOutlineMode): Promise<void> => {
         setDialog(null)
@@ -302,6 +305,8 @@ export function LearningView(props: LearningViewProps) {
                     <iframe key={paneUrl} className={css.previewFrame} src={paneUrl} title={paneLabel} sandbox="allow-scripts allow-forms allow-modals allow-popups" allow="clipboard-write"/>
                 </div>
             )}
+
+            <Modal open={confirmDialog !== null} onClose={() => setConfirmDialog(null)} closeLabel={t('notes.cancel')} title="确认删除" footer={<><Button variant="outline" onClick={() => setConfirmDialog(null)}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { const run = confirmDialog?.run; setConfirmDialog(null); run?.() }}>确认</Button></>}><p className={css.inbandHint}>{confirmDialog?.text ?? ''}</p></Modal>
 
             <Modal open={dialog?.stage === 'session'} onClose={() => setDialog(null)} closeLabel={t('notes.cancel')} title={t('artifact.inband.dialog.title')} footer={<><Button variant="outline" onClick={() => setDialog(null)}>{t('notes.cancel')}</Button>{recommended !== null && <Button variant="outline" onClick={() => chooseSession(recommended.sessionId)}>{`推荐：${recommended.title}`}</Button>}<Button variant="primary" disabled={currentSessionHasInband} onClick={() => chooseSession(String(sessionId))}>{t('artifact.inband.current')}</Button><Button variant="outline" onClick={() => chooseSession('')}>{t('artifact.inband.new')}</Button></>}><p className={css.inbandHint}>{currentSessionHasInband ? '当前会话已有正在进行的会话内呈现，可改用其他会话' : '选择由哪个会话的模型来呈现、批改并跟进'}{recommended !== null && `。「${recommended.title}」最近推进过所属大纲`}</p></Modal>
 
