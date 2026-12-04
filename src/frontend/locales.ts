@@ -158,7 +158,7 @@ export const zh: Record<VibeLearningKey, string> = {
   'notes.editor.title.new': '新建笔记',
   'notes.editor.title.edit': '编辑笔记',
   'notes.view': '查看',
-  'notes.maximize': '放大',
+  'notes.maximize': '全屏',
   'notes.restore': '还原',
   'notes.resize': '拖动调整窗口大小',
   'notes.emptyContent': '这篇笔记还没有正文',
