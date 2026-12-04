@@ -2,13 +2,16 @@
 
 import {useState} from 'react'
 import clsx from 'clsx'
-import {Button, IconChevronDownOutlineMedium, Modal} from '@deepseek-ai/dsh-client-ui-primitives'
+import {Button, IconChevronDownOutlineMedium, MarkdownText, Modal} from '@deepseek-ai/dsh-client-ui-primitives'
 import type {NotesCardProps} from './contract.ts'
 import type {Note, NoteAccess} from '../shared/model.ts'
 import css from './NotesCard.module.css'
 
 // 笔记权限选项顺序，private 放最后
 const ACCESS_TIERS: readonly {value: NoteAccess; key: 'notes.access.readwrite' | 'notes.access.readable' | 'notes.access.private'}[] = [{value: 'readwrite', key: 'notes.access.readwrite'}, {value: 'readable', key: 'notes.access.readable'}, {value: 'private', key: 'notes.access.private'}]
+
+// Markdown 原语要求调用方提供界面文案
+const MARKDOWN_LABELS = {code: {copyLabel: '复制', copiedLabel: '已复制'}, footnotes: '脚注'}
 
 // 编辑窗口的位置与大小：宿主的 Modal 卡片尺寸与位置都写死，撑不开也拖不动，
 // 故编辑与查看都用 headless 自绘一个可拖动、可拉伸的浮窗
@@ -297,7 +300,7 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
 
                   <div className={css.reading}>
                       {viewer.tags.length > 0 && <div className={css.readingTags}>{viewer.tags.map(tag => <span key={tag} className={css.readingTag}>{tag}</span>)}</div>}
-                      <div className={css.readingBody}>{viewer.markdown === '' ? t('notes.emptyContent') : viewer.markdown}</div>
+                      <div className={css.readingBody}>{viewer.markdown.trim() === '' ? t('notes.emptyContent') : <MarkdownText text={viewer.markdown} labels={MARKDOWN_LABELS}/>}</div>
                   </div>
 
                   <div className={css.floatingFooter}>

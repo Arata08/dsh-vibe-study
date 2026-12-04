@@ -281,8 +281,9 @@
   font-size: 11px;
 }
 
+/* 正文由 MarkdownText 渲染成真正的 HTML，排版交给它自己；
+   这里不要再设 white-space: pre-wrap，否则渲染出的段落与列表会被当成纯文本再折一遍 */
 .readingBody {
-  white-space: pre-wrap;
   word-break: break-word;
   font-size: 13.5px;
   line-height: 1.75;
