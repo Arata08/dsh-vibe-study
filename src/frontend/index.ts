@@ -351,7 +351,7 @@ export function apply(ctx: ClientContext): void {
         name: CORDIS_SLOT_CONVERSATION_VIEW, id: LEARNING_VIEW_ID, order: 20, locale: NS, label: () => t('view.label'), store,
         inject: (sessionId, _): LearningViewInject => {
             if (mainSelection === null) queueMicrotask(() => reportSession(sessionId))
-            return {api: makeApi(sessionId), notes: makeNotes(), hooks: {learning: learningSource}}
+            return {api: makeApi(sessionId), notes: makeNotes(), hooks: {learning: learningSource}, openExternal: (url: string) => openExternalUrl(ctx, url)}
         },
     }, LearningView))
 

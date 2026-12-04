@@ -59,6 +59,7 @@ export interface LearningViewInject {
   readonly api: LearningApi
   readonly notes: NotesActions
   readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>} // hooks 通道必须使用内联字面量以满足 InjectFace 模式匹配
+  readonly openExternal: (url: string) => boolean // 借 DSH 的边栏浏览器标签页打开；不可用时返回 false，由调用方退回 window.open
 }
 
 // 学习视图完整 props
