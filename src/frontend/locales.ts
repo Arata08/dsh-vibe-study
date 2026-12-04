@@ -33,11 +33,13 @@ export type VibeLearningKey =
   | 'artifact.previewClose'
   | 'present.title'
   | 'present.running'
+  | 'present.runningWaiting'
   | 'present.outcome.submitted'
   | 'present.outcome.timeout'
   | 'present.outcome.interrupted'
   | 'present.outcome.error'
   | 'present.openExternal'
+  | 'present.openExternalBlocked'
   | 'present.refresh'
   | 'present.collapse'
   | 'present.expand'
@@ -114,11 +116,13 @@ export const zh: Record<VibeLearningKey, string> = {
   'artifact.previewClose': '关闭',
   'present.title': '课程工件',
   'present.running': '运行中',
+  'present.runningWaiting': '等你作答，提交后继续',
   'present.outcome.submitted': '已提交',
   'present.outcome.timeout': '超时',
   'present.outcome.interrupted': '中断',
   'present.outcome.error': '失败',
   'present.openExternal': '外部打开',
+  'present.openExternalBlocked': '桌面版不支持外部打开，请在下方作答',
   'present.refresh': '刷新',
   'present.collapse': '收起',
   'present.expand': '展开',
@@ -191,11 +195,13 @@ export const en: Record<VibeLearningKey, string> = {
   'artifact.previewClose': 'Close',
   'present.title': 'Artifact',
   'present.running': 'Running',
+  'present.runningWaiting': 'Waiting for your answers',
   'present.outcome.submitted': 'Submitted',
   'present.outcome.timeout': 'Timed out',
   'present.outcome.interrupted': 'Interrupted',
   'present.outcome.error': 'Failed',
   'present.openExternal': 'Open',
+  'present.openExternalBlocked': 'Not available on desktop; answer below',
   'present.refresh': 'Refresh',
   'present.collapse': 'Collapse',
   'present.expand': 'Expand',

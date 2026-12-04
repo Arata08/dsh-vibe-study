@@ -33,6 +33,15 @@ function metaDescriptorOf(block: ToolResultNode): ArtifactRunDescriptor | null {
 // 不给 allow-same-origin：工件页在不透明源里运行，碰不到宿主页面的凭据与同源接口
 const FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals allow-popups'
 
+// 桌面版会拦掉 window.open：点「外部打开」没有任何反应。这里探测真实结果，被拦下就如实说
+function openExternal(url: string, onBlocked: () => void): void {
+    let opened: Window | null = null
+
+    try { opened = window.open(url, '_blank', 'noopener') } catch { opened = null }
+
+    if (opened === null) onBlocked()
+}
+
 export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescriptor, abortRun}: PresentToolViewProps) {
     const settled = 'kind' in block
     const outcome = settled ? settleOutcomeOf(block) : null
@@ -42,6 +51,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
     const [frameKey, setFrameKey] = useState(0)
     const [aborting, setAborting] = useState(false)
     const [manuallyAborted, setManuallyAborted] = useState(false)
+    const [externalBlocked, setExternalBlocked] = useState(false)
     const descriptor = settled ? metaDescriptorOf(block) : liveDescriptor
     const runCanRemainActive = (!settled || outcome === 'timed-out' || outcome === 'interrupted') && !manuallyAborted
 
@@ -81,7 +91,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
         }
     }
 
-    const settledStatus = !settled ? t('present.running') : outcome === 'completed' ? t('present.outcome.submitted') : outcome === 'aborted' ? '已放弃' : outcome === 'timed-out' ? t('present.outcome.timeout') : outcome === 'interrupted' ? t('present.outcome.interrupted') : t('present.outcome.error')
+    const settledStatus = !settled ? t('present.runningWaiting') : outcome === 'completed' ? t('present.outcome.submitted') : outcome === 'aborted' ? '已放弃' : outcome === 'timed-out' ? t('present.outcome.timeout') : outcome === 'interrupted' ? t('present.outcome.interrupted') : t('present.outcome.error')
     const status = manuallyAborted ? `${settledStatus} · Run 已放弃` : settledStatus
 
     return (
@@ -89,7 +99,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
             <div className={css.header}>
                 <button type="button" className={css.summary} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><span className={css.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span><span className={css.title}>{descriptor?.title ?? t('present.title')}</span><span className={css.sep} aria-hidden>·</span><span className={css.outcome}>{status}</span></button>
                 <div className={css.actions}>
-                    <button type="button" className={css.miniButton} disabled={descriptor === null || !runCanRemainActive} onClick={() => { if (descriptor !== null && runCanRemainActive) window.open(descriptor.url, '_blank', 'noopener') }}>{t('present.openExternal')}</button>
+                    <button type="button" className={css.miniButton} disabled={descriptor === null || !runCanRemainActive} onClick={() => { if (descriptor !== null && runCanRemainActive) openExternal(descriptor.url, () => setExternalBlocked(true)) }}>{externalBlocked ? t('present.openExternalBlocked') : t('present.openExternal')}</button>
                     {runCanRemainActive && descriptor !== null && <button type="button" className={css.miniButton} disabled={aborting} onClick={() => void abort()}>{aborting ? '处理中' : '放弃'}</button>}
                     {expanded && descriptor !== null && runCanRemainActive && <button type="button" className={css.miniButton} onClick={() => setFrameKey(key => key + 1)}>{t('present.refresh')}</button>}
                     <button type="button" className={css.miniButton} onClick={() => setExpanded(value => !value)}>{expanded ? t('present.collapse') : t('present.expand')}</button>

@@ -73,6 +73,18 @@ export type LearningAudience = 'root' | 'author' | 'none'
 const LIVE_AGENT_WAIT_MS = 5_000
 const DEFAULT_DELEGATION_TOOL_NAMES = ['subagent', 'subagent_fork', 'subagent_oar', 'ralph', 'spawn_teammate']
 
+// DSH 会给每次工具调用挂一个 deadline，默认上限 30 分钟（1800000 毫秒）；超过它，宿主会直接掐断这次调用，
+// 而 Run 仍是 Active，工具就再也等不到终局了。故呈现的等待必须短于宿主上限，留出余量给收尾
+const HOST_TOOL_DEADLINE_MS = 1_800_000
+const PRESENT_TIMEOUT_MARGIN_MS = 300_000
+const DEFAULT_PRESENT_TIMEOUT_MS = HOST_TOOL_DEADLINE_MS - PRESENT_TIMEOUT_MARGIN_MS
+
+// 把呈现等待裁进宿主允许的范围：配置写大了也只等这么长，免得被宿主掐断后留下一个等不到终局的 Run
+function clampPresentTimeout(value: number | undefined): number {
+    if (value === undefined || !Number.isFinite(value) || value <= 0) return DEFAULT_PRESENT_TIMEOUT_MS
+    return Math.min(value, DEFAULT_PRESENT_TIMEOUT_MS)
+}
+
 const EMPTY_STATE: SessionDvlLearningState = {entered: false, activeOutlineId: null, delegatedFrom: null}
 
 // ---实用小造---
@@ -87,7 +99,7 @@ function errorText(error: unknown): string {
 
 // TIPS：核心服务
 export class LearningService extends Service {
-    static Config: z<Config> = z.object({dataDir: z.string().default(join(homedir(), '.dsh-vibe-learning')), presentTimeoutMs: z.number().default(3_600_000), delegationToolNames: z.array(z.string()).default(DEFAULT_DELEGATION_TOOL_NAMES), reviewLearningSteps: z.array(z.string()).default(DEFAULT_LEARNING_STEPS), reviewRelearningSteps: z.array(z.string()).default(DEFAULT_RELEARNING_STEPS)})
+    static Config: z<Config> = z.object({dataDir: z.string().default(join(homedir(), '.dsh-vibe-learning')), presentTimeoutMs: z.number().default(DEFAULT_PRESENT_TIMEOUT_MS), delegationToolNames: z.array(z.string()).default(DEFAULT_DELEGATION_TOOL_NAMES), reviewLearningSteps: z.array(z.string()).default(DEFAULT_LEARNING_STEPS), reviewRelearningSteps: z.array(z.string()).default(DEFAULT_RELEARNING_STEPS)})
 
     readonly notes: NotesStore
     private readonly scheduler: FSRS
@@ -620,7 +632,7 @@ export class LearningService extends Service {
             this.publishLearning(cwd)
 
             try {
-                const waited = await this.runs.wait(run, {signal, timeoutMs: this.config.presentTimeoutMs ?? 3_600_000})
+                const waited = await this.runs.wait(run, {signal, timeoutMs: clampPresentTimeout(this.config.presentTimeoutMs)})
 
                 if (waited === 'timed-out') return {outcome: {outcome: 'timed-out', runId: run.runId}, descriptor}
 
