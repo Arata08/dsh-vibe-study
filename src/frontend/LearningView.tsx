@@ -187,6 +187,11 @@ function ReviewsTab({state, face, onStart}: {state: LearningDataDto; face: ViewF
     )
 }
 
+// 预览默认占视口七成：课件是幻灯片，铺得太矮只看得见一小条
+function defaultPaneHeight(): number {
+    return Math.max(360, Math.round(window.innerHeight * 0.7))
+}
+
 export function LearningView(props: LearningViewProps) {
     const {api, useLearning, useProjection, useStore, actions, t, sessionId} = props
     const learning = useLearning(source => source.learning)
@@ -195,7 +200,7 @@ export function LearningView(props: LearningViewProps) {
     const preview = useStore(state => state.preview)
     const [refreshing, setRefreshing] = useState(false)
     const [dialog, setDialog] = useState<InbandDialog | null>(null)
-    const [paneHeight, setPaneHeight] = useState(320)
+    const [paneHeight, setPaneHeight] = useState<number | null>(null)
     const [paneFull, setPaneFull] = useState(false)
     const setInbandTarget = (target: InbandTarget | null): void => setDialog(target === null ? null : {stage: 'session', target})
     const allArtifacts = learning.data === null ? [] : [...learning.data.lessons, ...learning.data.reviews, ...learning.data.quizzes]
@@ -253,9 +258,9 @@ export function LearningView(props: LearningViewProps) {
     const startResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
         event.preventDefault()
         const startY = event.clientY
-        const startHeight = paneHeight
+        const startHeight = paneHeight ?? defaultPaneHeight()
 
-        const move = (moved: PointerEvent): void => setPaneHeight(Math.round(Math.min(Math.max(startHeight + (startY - moved.clientY), 160), Math.max(window.innerHeight * 0.8, 160))))
+        const move = (moved: PointerEvent): void => setPaneHeight(Math.round(Math.min(Math.max(startHeight + (startY - moved.clientY), 160), Math.max(window.innerHeight * 0.9, 160))))
         const stop = (): void => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop) }
 
         window.addEventListener('pointermove', move)
@@ -285,7 +290,7 @@ export function LearningView(props: LearningViewProps) {
             </div>
 
             {preview !== null && paneUrl !== null && (
-                <div className={css.preview} data-fullscreen={paneFull || undefined} style={paneFull ? undefined : {height: paneHeight}}>
+                <div className={css.preview} data-fullscreen={paneFull || undefined} style={paneFull ? undefined : {height: paneHeight ?? defaultPaneHeight()}}>
                     <div className={css.previewResize} onPointerDown={startResize} title="拖动调整高度" role="separator" aria-orientation="horizontal"/>
                     <div className={css.previewHeader}>
                         <span className={css.previewLabel}>{paneLabel}</span>

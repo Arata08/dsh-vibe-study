@@ -53,7 +53,7 @@
 
 .body {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 96px;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 12px;
