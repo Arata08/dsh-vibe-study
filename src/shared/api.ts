@@ -16,6 +16,10 @@ export interface PendingInteractionDto {
   readonly title: string
   readonly content: InteractionContent
   readonly options: readonly InteractionOption[]
+  // 允不允许顺手写点什么：用户选中选项时可以把自定义内容一起交回来
+  readonly allowCustom?: boolean
+  readonly customLabel?: string
+  readonly customPlaceholder?: string
 }
 
 export type InteractionEventDto = {readonly type: 'requested'; readonly interaction: PendingInteractionDto} | {readonly type: 'resolved'; readonly interactionId: string} | {readonly type: 'cleared'; readonly interactionId: string}

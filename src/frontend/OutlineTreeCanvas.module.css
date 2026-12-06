@@ -1,0 +1,279 @@
+/* 仅限 Token —— 不使用具体颜色值 */
+
+.host {
+  position: relative;
+  flex: 1 1 auto;
+  height: clamp(260px, 42vh, 560px);
+  min-height: 260px;
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  background-image: radial-gradient(color-mix(in srgb, var(--dsw-alias-label-tertiary) 22%, transparent) 1px, transparent 1px);
+  background-size: 26px 26px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.host[data-panning] {
+  cursor: grabbing;
+}
+
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.edges {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.edge {
+  fill: none;
+  stroke: color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);
+  stroke-width: 1.5;
+}
+
+.edgePath {
+  stroke: var(--dsw-alias-state-business-primary);
+  stroke-width: 2;
+}
+
+/* 分组框：虚线框住「标题卡 + 整棵子树」，让分组读成一个整体而不是两张无关的卡 */
+.group {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  border: 1px dashed color-mix(in srgb, var(--dsw-alias-state-business-primary) 36%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 5%, transparent);
+  pointer-events: none;
+}
+
+/* 嵌套分组：越往里越淡，免得框套框糊成一团 */
+.group[data-depth='1'] {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent);
+  background: transparent;
+}
+
+.group[data-depth='2'] {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
+  background: transparent;
+}
+
+.card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  width: 200px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-tertiary) 28%, transparent);
+  border-radius: 13px;
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  contain: layout paint style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);
+  box-shadow: 0 6px 20px var(--dsw-alias-bg-mask-2);
+}
+
+/* 分组卡：比课程卡重一档，它是结构而不是一节可学的课 */
+.cardGroup {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 42%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, var(--dsw-alias-bg-module-platform));
+  font-weight: 600;
+}
+
+/* 在读路径上的课：根到当前课程这一条，一眼看出走到哪了 */
+.cardCurrent {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent), 0 6px 20px color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
+}
+
+.cardCompleted {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, transparent);
+}
+
+.cardSelected {
+  box-shadow: 0 0 0 2px var(--dsw-alias-state-business-primary), 0 8px 24px color-mix(in srgb, var(--dsw-alias-state-business-primary) 30%, transparent);
+}
+
+/* 收起的分组：不是一节课，是一叠，画成三层错位的薄片 */
+.cardFold {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--dsw-alias-label-tertiary) 48%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 12%, var(--dsw-alias-bg-module-platform));
+  box-shadow: 5px 5px 0 -1px var(--dsw-alias-bg-layer-1), 5px 5px 0 0 color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);
+}
+
+.cardFold.cardCurrent {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 5px 5px 0 -1px var(--dsw-alias-bg-layer-1), 5px 5px 0 0 color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, transparent);
+}
+
+/* 收起的组里装着当前正在学的课：亮起来，别让它连「我在哪」一起藏掉 */
+.cardFoldPath {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, var(--dsw-alias-bg-module-platform));
+}
+
+.cardFoldPath .cardTitle {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+/* 缩到缩略图级别时，阴影与说明文字只会拖慢重绘 */
+.card[data-far] {
+  box-shadow: none;
+  transition: none;
+}
+
+.card[data-far] .cardSub {
+  display: none;
+}
+
+.cardIcon {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.cardCurrent .cardIcon {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.cardCompleted .cardIcon {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.cardGroup .cardIcon {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.cardMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* 徽标绝对定位在右上角，标题行右侧一律给它让位——按「有徽标」写样式要依赖 :has 或额外类名，
+   而卡片一共就这么宽，统一留白反而更稳，也不会看出差别 */
+.cardTitle {
+  padding-right: 44px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12.5px;
+  line-height: 17px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardSub {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 徽标贴卡片右上角内侧：卡片有 paint containment，浮在边界外的部分会被裁掉 */
+.cardBadge {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cardFold .cardBadge {
+  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 40%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* 工具栏：固定在画布右上角，不随世界变换 */
+.tools {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 4;
+}
+
+.tool {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-tertiary) 30%, transparent);
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tool:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.zoomLabel {
+  min-width: 38px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
+}

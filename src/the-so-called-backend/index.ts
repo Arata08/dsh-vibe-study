@@ -163,6 +163,47 @@ export function installLearningRoutes(ctx: Context, learning: LearningService): 
             return descriptor === null ? sendJson(res, 404, {error: '该 Tool Call 当前没有 In-band Present'}) : sendJson(res, 200, descriptor)
         }
 
+        // 给一个已经由前端在工作区里建好的会话打上答疑归属：
+        // 前端负责 ctx.sessions.create({workspaceId})，这样会话才不会掉进“未分组”；
+        // 后端只做它独占的事——把归属事件写进那个会话的日志，让它按 tutor 收紧工具
+        if (req.method === 'POST' && path === '/learning/api/tutor/mark') {
+            const body = await readBody(req) as {readonly sessionId?: unknown; readonly rootSessionId?: unknown}
+            const sessionId = asString(body.sessionId)
+            const rootSessionId = asString(body.rootSessionId)
+            if (sessionId.length === 0 || rootSessionId.length === 0) return sendJson(res, 400, {error: '必须提供 sessionId 和 rootSessionId'})
+            try {
+                const marked = await learning.markTutorSession(sessionId, rootSessionId)
+                return marked ? sendJson(res, 200, {ok: true}) : sendJson(res, 404, {error: '目标答疑会话当前不在线，无法写入归属'})
+            } catch (error: unknown) {
+                return sendJson(res, 500, {error: error instanceof Error ? error.message : String(error)})
+            }
+        }
+
+        if (req.method === 'GET' && path === '/learning/api/tutor') {
+            const rootId = url.searchParams.get('sessionId') ?? ''
+            if (rootId.length === 0) return sendJson(res, 400, {error: '必须提供 sessionId'})
+            try {
+                const existing = learning.findTutorSession(rootId)
+                return sendJson(res, 200, {sessionId: existing})
+            } catch (error: unknown) {
+                return sendJson(res, 500, {error: error instanceof Error ? error.message : String(error)})
+            }
+        }
+
+        // 旧入口：后端直接建会话（会用 cwd 而不带 workspaceId，落进“未分组”），
+        // 仅留作兼容；前端已改走「先建后标记」
+        if (req.method === 'POST' && path === '/learning/api/tutor') {
+            const body = await readBody(req) as {readonly sessionId?: unknown}
+            const sessionId = asString(body.sessionId)
+            if (sessionId.length === 0) return sendJson(res, 400, {error: '必须提供 sessionId'})
+            try {
+                const opened = await learning.openTutorSession(sessionId)
+                return opened === null ? sendJson(res, 404, {error: '找不到该学习会话，或它没有工作区'}) : sendJson(res, 200, opened)
+            } catch (error: unknown) {
+                return sendJson(res, 500, {error: error instanceof Error ? error.message : String(error)})
+            }
+        }
+
         // ---这俩私家高级交互弹窗---
 
         if (req.method === 'GET' && path === '/learning/api/interactions/stream') {
@@ -182,10 +223,10 @@ export function installLearningRoutes(ctx: Context, learning: LearningService): 
         const interactionResponse = /^\/learning\/api\/interactions\/([^/]+)\/respond$/u.exec(path)
         if (req.method === 'POST' && interactionResponse !== null) {
             const interactionId = interactionResponse[1]
-            const body = await readBody(req) as {readonly sessionId?: unknown; readonly optionId?: unknown}
+            const body = await readBody(req) as {readonly sessionId?: unknown; readonly optionId?: unknown; readonly custom?: unknown}
             if (interactionId === undefined || typeof body.sessionId !== 'string' || typeof body.optionId !== 'string') return sendJson(res, 400, {error: '交互响应无效'})
             try {
-                learning.interactions.respond(interactionId, body.sessionId, body.optionId)
+                learning.interactions.respond(interactionId, body.sessionId, body.optionId, typeof body.custom === 'string' ? body.custom : undefined)
                 return sendJson(res, 200, {ok: true})
             } catch (error: unknown) {
                 return sendJson(res, 409, {error: error instanceof Error ? error.message : String(error)})

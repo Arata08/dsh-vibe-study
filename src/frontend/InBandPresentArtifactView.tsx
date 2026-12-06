@@ -1,9 +1,12 @@
 // present_artifact 工具视图：主体跟随 Tool Call，Run 只作为该调用当前或最后一次呈现的附属事实
 
-import {useEffect, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
+import {createPortal} from 'react-dom'
+import {centerColumnRight} from './fullscreen-layout.ts'
 import type {ToolResultNode} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {PresentToolViewProps} from './contract.ts'
 import type {ArtifactRunDescriptor} from '../shared/api.ts'
+import {PRESENT_FOCUS_EVENT} from '../shared/constants.ts'
 import css from './PresentArtifactToolView.module.css'
 
 type SettleOutcome = 'completed' | 'aborted' | 'timed-out' | 'interrupted' | 'error'
@@ -33,38 +36,109 @@ function metaDescriptorOf(block: ToolResultNode): ArtifactRunDescriptor | null {
 // 不给 allow-same-origin：工件页在不透明源里运行，碰不到宿主页面的凭据与同源接口
 const FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals allow-popups'
 
-export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescriptor, abortRun}: PresentToolViewProps) {
+export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescriptor, abortRun, onOpenTutor, useDisclosure}: PresentToolViewProps) {
     const settled = 'kind' in block
     const outcome = settled ? settleOutcomeOf(block) : null
     const [liveDescriptor, setLiveDescriptor] = useState<ArtifactRunDescriptor | null>(null)
     const [fetchFailed, setFetchFailed] = useState(false)
-    const [expanded, setExpanded] = useState(!settled)
+    // 展开态必须走宿主给的 useDisclosure：外层容器认它，本地 useState 撑不开那一层
+    const disclosure = useDisclosure()
     const [frameKey, setFrameKey] = useState(0)
     const [aborting, setAborting] = useState(false)
     const [manuallyAborted, setManuallyAborted] = useState(false)
     const [fullscreen, setFullscreen] = useState(false)
     const descriptor = settled ? metaDescriptorOf(block) : liveDescriptor
     const runCanRemainActive = (!settled || outcome === 'timed-out' || outcome === 'interrupted') && !manuallyAborted
+    const expanded = disclosure.expanded
+    // useDisclosure 每次渲染都返回新对象，把它整个塞进依赖数组会让 effect 每帧重跑、
+    // 一改状态又触发渲染，无限循环卡死页面。这里只取稳定的那个回调
+    const setExpandedNow = disclosure.setExpanded
 
-    useEffect(() => { if (settled) setExpanded(false) }, [settled])
+    useEffect(() => { if (settled) setExpandedNow(false) }, [settled, setExpandedNow])
+
+    // 课件一就绪就自己端上来：这份视图存在的唯一原因是让人看课件，
+    // 让用户先发现一行折叠条、再点两下才看得到，等于把「已生成」藏起来
+    // 只认「有没有描述符」这一件事：早先还要求 Run 仍可继续，而那一刻它可能已按超时判过，
+    // 条件一旦不成立就永远不展开，人便只能自己点开折叠条
+    const rootRef = useRef<HTMLDivElement | null>(null)
+    const presentedRef = useRef(false)
+    useEffect(() => {
+        if (presentedRef.current || descriptor === null) return
+
+        presentedRef.current = true
+        setExpandedNow(true)
+
+        // 这一刻读者可能还停在旧位置，把这次调用滚进视野，免得全屏里根本找不到它
+        rootRef.current?.scrollIntoView({block: 'center', behavior: 'smooth'})
+    }, [descriptor, setExpandedNow])
+
+    // 全屏单独一步：它依赖 runCanRemainActive，放在上面会让展开也被它拖住
+    useEffect(() => {
+        if (descriptor === null || !runCanRemainActive) return
+
+        setFullscreen(true)
+    }, [descriptor, runCanRemainActive])
+
+    // 会话头部的提醒卡点了这一张：立刻展开并全屏，不用人再找折叠条
+    useEffect(() => {
+        const onFocus = (event: Event): void => {
+            const detail = (event as CustomEvent<{callId?: unknown}>).detail
+            if (detail === undefined || detail.callId !== callId) return
+
+            setExpandedNow(true)
+            setFullscreen(true)
+        }
+        window.addEventListener(PRESENT_FOCUS_EVENT, onFocus)
+        return () => window.removeEventListener(PRESENT_FOCUS_EVENT, onFocus)
+    }, [callId, setExpandedNow])
+
+    // 答疑不再自动开：一旦自己开出去，用户正看的课件会被整个换走，
+    // 而那个会话又是独立窗口，等于把课件藏起来。改成头部一个按需按钮，
+    // 用户点它才开，且开在旁边的会话里，课件留在原处
+    const [tuting, setTuting] = useState(false)
+    const [tutorError, setTutorError] = useState<string | null>(null)
+    const openTutor = async (): Promise<void> => {
+        setTuting(true)
+        setTutorError(null)
+        try {
+            await onOpenTutor()
+        } catch (error: unknown) {
+            // 失败必须说出来：静默吞掉的话，用户只看到按钮没反应，无从判断
+            setTutorError(error instanceof Error ? error.message : String(error))
+        } finally {
+            setTuting(false)
+        }
+    }
 
     // Run 一终结就自动退出全屏：否则遮罩还盖着整个页面，而课件与退出按钮都已按 runCanRemainActive 卸掉，人就被困在空白全屏里
     useEffect(() => { if (settled) setFullscreen(false) }, [settled])
 
+    // 全屏只在这份视图真有东西可看时才成立：描述符没到、或 Run 已不可继续时都不该占满屏幕
+    const fullscreenActive = fullscreen && expanded && descriptor !== null && runCanRemainActive
+    useEffect(() => { if (fullscreen && !fullscreenActive) setFullscreen(false) }, [fullscreen, fullscreenActive])
+
+    // 描述符在 Run 被占用后立刻可取，但「立刻」是按后端算的：前端可能先挂上一个空视图
+    // 故持续轮询到取到为止。此前固定轮询 12 秒就放弃，模型写一份课件动辄数分钟，视图会先一步宣布失败
+    // 只依赖真正会变的三项：把注入来的函数放进 ref，免得 inject 一旦换引用就重开一轮轮询
+    const resolveRef = useRef(resolveDescriptor)
+    resolveRef.current = resolveDescriptor
     useEffect(() => {
         if (settled) return
         let cancelled = false
-        let attempts = 0
         let timer: ReturnType<typeof setTimeout> | undefined
 
         const tick = async (): Promise<void> => {
             if (cancelled) return
             if (cwd === undefined || cwd === '') return setFetchFailed(true)
-            const found = await resolveDescriptor(cwd, callId).catch(() => null)
+
+            const found = await resolveRef.current(cwd, callId).catch(() => null)
             if (cancelled) return
-            if (found !== null) return setLiveDescriptor(found)
-            if (++attempts >= 30) return setFetchFailed(true)
-            timer = setTimeout(() => void tick(), 400)
+            if (found !== null) {
+                setFetchFailed(false)
+                return setLiveDescriptor(found)
+            }
+
+            timer = setTimeout(() => void tick(), 600)
         }
 
         void tick()
@@ -72,7 +146,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
             cancelled = true
             if (timer !== undefined) clearTimeout(timer)
         }
-    }, [settled, cwd, callId, resolveDescriptor])
+    }, [settled, cwd, callId])
 
     // 会话列宽由 DSH 自己的拖拽条控制，默认只有窗口的六成多：课件要在小窗口里也读得下去，故给一个铺满视口的开关
     useEffect(() => {
@@ -99,21 +173,74 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
     const settledStatus = !settled ? t('present.runningWaiting') : outcome === 'completed' ? t('present.outcome.submitted') : outcome === 'aborted' ? '已放弃' : outcome === 'timed-out' ? t('present.outcome.timeout') : outcome === 'interrupted' ? t('present.outcome.interrupted') : t('present.outcome.error')
     const status = manuallyAborted ? `${settledStatus} · Run 已放弃` : settledStatus
 
-    return (
-        <div className={css.root} data-settled={settled || undefined} data-outcome={outcome ?? 'running'} data-fullscreen={(fullscreen && expanded) || undefined}>
-            <div className={css.header}>
-                <button type="button" className={css.summary} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><span className={css.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span><span className={css.title}>{descriptor?.title ?? t('present.title')}</span><span className={css.sep} aria-hidden>·</span><span className={css.outcome}>{status}</span></button>
-                <div className={css.actions}>
-                    {runCanRemainActive && descriptor !== null && <button type="button" className={css.miniButton} disabled={aborting} onClick={() => void abort()}>{aborting ? '处理中' : '放弃'}</button>}
-                    {expanded && descriptor !== null && runCanRemainActive && <button type="button" className={css.miniButton} onClick={() => setFrameKey(key => key + 1)}>{t('present.refresh')}</button>}
-                    {expanded && descriptor !== null && <button type="button" className={css.miniButton} onClick={() => setFullscreen(value => !value)}>{fullscreen ? t('present.exitFullscreen') : t('present.fullscreen')}</button>}
-                    <button type="button" className={css.miniButton} onClick={() => setExpanded(value => !value)}>{expanded ? t('present.collapse') : t('present.expand')}</button>
-                </div>
+    // 头与内容分开写：普通态就地渲染，全屏态把整块搬进 portal
+    const head = (
+        <div className={css.header}>
+            <button type="button" className={css.summary} aria-expanded={expanded} onClick={disclosure.toggle}><span className={css.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span><span className={css.title}>{descriptor?.title ?? t('present.title')}</span><span className={css.sep} aria-hidden>·</span><span className={css.outcome}>{status}</span></button>
+            <div className={css.actions}>
+                {runCanRemainActive && descriptor !== null && <button type="button" className={css.miniButton} disabled={aborting} onClick={() => void abort()}>{aborting ? '处理中' : '放弃'}</button>}
+                {expanded && descriptor !== null && runCanRemainActive && <button type="button" className={css.miniButton} onClick={() => setFrameKey(key => key + 1)}>{t('present.refresh')}</button>}
+                {expanded && descriptor !== null && <button type="button" className={css.miniButton} onClick={() => setFullscreen(value => !value)}>{fullscreenActive ? t('present.exitFullscreen') : t('present.fullscreen')}</button>}
+                {descriptor !== null && <button type="button" className={css.miniButton} disabled={tuting} onClick={() => void openTutor()}>{tuting ? '打开中' : '有问题'}</button>}
+                <button type="button" className={css.miniButton} onClick={disclosure.toggle}>{expanded ? t('present.collapse') : t('present.expand')}</button>
             </div>
+        </div>
+    )
 
+    const body = (
+        <>
+            {tutorError !== null && <div className={css.error}>{`答疑会话没能打开：${tutorError}`}</div>}
             {expanded && descriptor !== null && runCanRemainActive && <div className={css.frameWrap}><div className={css.urlBar}><span className={css.urlLabel}>{t('present.url')}</span><span className={css.url}>{descriptor.url}</span></div><iframe key={frameKey} className={css.frame} src={descriptor.url} title={descriptor.title} sandbox={FRAME_SANDBOX} allow="clipboard-write"/></div>}
             {expanded && descriptor !== null && !runCanRemainActive && <div className={css.status}>本次 Run 已终结</div>}
             {expanded && descriptor === null && <div className={css.status}>{settled || fetchFailed ? t('present.unavailable') : t('present.preparing')}</div>}
-        </div>
+        </>
+    )
+
+    // 全屏必须走 portal 挂到 body：聊天流里有 transform（滚动与入场动画），
+    // 它会让 position:fixed 退化成「相对那个祖先定位」，整块被固定在卡片那么大的框里，
+    // 看起来就像根本没放大。挂到 body 之后 fixed 才真正按视口算。
+    // 右侧要留出宿主面板（侧边栏）的位置，否则课件把它整个盖住，两边都用不了
+    const [rightGap, setRightGap] = useState(0)
+
+    useEffect(() => {
+        if (!fullscreenActive) return
+
+        // 只在数值真的变了时才写回 state：否则每次重渲染都会引出新的观察回调，
+        // 课件自己的 portal 容器也在被观察范围内，尺寸一变就回调，形成自激闪烁
+        let current = -1
+        const update = (): void => {
+            const measured = centerColumnRight()
+            if (measured === current) return
+            current = measured
+            setRightGap(measured)
+        }
+
+        update()
+
+        // 对话列的宽度随侧边栏开合、页签切换而变，用观察器盯着
+        const observer = new ResizeObserver(() => update())
+        const column = document.querySelector('[data-dsh-center-col]')
+        if (column !== null) observer.observe(column)
+
+        const timer = window.setInterval(update, 800)
+        return () => {
+            observer.disconnect()
+            window.clearInterval(timer)
+        }
+    }, [fullscreenActive])
+
+    // 原位只留一根「已全屏」的提示条，不给它再撑一块空白
+    if (fullscreenActive) {
+        return (
+            <>
+                <div className={css.placeholder} ref={rootRef} data-outcome={outcome ?? 'running'}><span className={css.placeholderText}>{`课件已全屏打开 · ${descriptor?.title ?? ''}`}</span></div>
+                {createPortal(<div className={css.root} data-fullscreen data-dvl-present data-outcome={outcome ?? 'running'} style={{right: rightGap > 0 ? `${rightGap}px` : undefined}}><div style={{padding: '4px 10px', background: '#ffe08a', color: '#5a3b00', font: 'bold 12px sans-serif'}}>{`【DVL 诊断】rightGap=${rightGap} 视口=${typeof window === 'undefined' ? '?' : window.innerWidth} 课件宽=${rightGap > 0 && typeof window !== 'undefined' ? window.innerWidth - rightGap : '全宽'}`}</div>{head}{body}</div>, document.body)}
+            </>
+        )
+    }
+
+    return (
+        <div className={css.root} ref={rootRef} data-settled={settled || undefined} data-outcome={outcome ?? 'running'}>{head}{body}</div>
     )
 }
+

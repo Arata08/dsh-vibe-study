@@ -3,12 +3,28 @@
 import {randomUUID} from 'node:crypto'
 import {copyFile, mkdir, readFile, stat} from 'node:fs/promises'
 import type {ArtifactKind} from '../shared/artifacts.ts'
-import type {ArtifactRunSummary, FeedbackEnvelope, RunOutcome} from '../shared/model.ts'
+import type {ArtifactRunSummary, FeedbackEnvelope, FeedbackVerdict, RunOutcome} from '../shared/model.ts'
 import {ArtifactStore} from './artifact.ts'
 import {isDirectory, isEnoent, LearningFiles, listDirectories, readJson, writeJson, writeJsonOnce} from './files.ts'
 import type {ArtifactRef, RunRef, RunReuseKey} from './types.ts'
 
 type OutcomeListener = (outcome: RunOutcome) => void
+
+// 从批改载荷里挑出界面要显示的评分与评语
+// 载荷本是不透明 JSON，模型按提示词约定放进 score 与 comment；
+// 这里只认形状正确的那部分，坏了就当没给，绝不因为一个字段让整份批改读不出来
+export function verdictOf(feedback: FeedbackEnvelope | null): FeedbackVerdict | undefined {
+    const payload = feedback?.payload
+    if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return undefined
+
+    const record = payload as Record<string, unknown>
+    const rawScore = record.score
+    const score = typeof rawScore === 'number' && Number.isFinite(rawScore) ? Math.min(100, Math.max(0, Math.round(rawScore))) : undefined
+    const rawComment = record.comment
+    const comment = typeof rawComment === 'string' && rawComment.trim().length > 0 ? rawComment.trim() : undefined
+
+    return score === undefined && comment === undefined ? undefined : {score, comment}
+}
 
 // 本进程的启动标记，写进每个 Run 目录
 const BOOT_ID = randomUUID()
@@ -175,7 +191,9 @@ export class RunStore {
             const ref = {cwd, kind, artifactId, runId}
             const outcome = await this.outcome(ref)
             const modifiedAt = (await stat(outcome === null ? files.runDir(kind, artifactId, runId) : files.outcomeFile(kind, artifactId, runId))).mtime.toISOString()
-            runs.push({runId, state: outcome?.state ?? 'active', hasFeedback: await this.feedback(ref) !== null, modifiedAt})
+            const feedback = await this.feedback(ref).catch(() => null)
+            const verdict = verdictOf(feedback)
+            runs.push({runId, state: outcome?.state ?? 'active', hasFeedback: feedback !== null, modifiedAt, ...(verdict === undefined ? {} : {verdict})})
         }
         return runs.sort((left, right) => right.modifiedAt.localeCompare(left.modifiedAt))
     }

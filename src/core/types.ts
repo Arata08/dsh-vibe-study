@@ -64,6 +64,7 @@ export interface LearningSnapshot {
   readonly dueReviews: readonly SnapshotReview[]
   readonly problem?: string
   readonly staleOutline?: StaleOutlineNotice // 激活大纲在本会话上次查看后被其他会话改动
+  readonly lessonAwaitingChoice?: string // 本回合刚批改完、还没问用户下一步的课程标题
 }
 
 export interface StaleOutlineNotice {

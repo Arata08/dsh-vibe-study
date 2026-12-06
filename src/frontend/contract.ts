@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client' // 仅用于引�
 import type {ToolCallViewProps} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {ArtifactCategory} from '../shared/artifacts.ts'
 import type {ArtifactRunDescriptor, InbandPresentResult, PanelOutlineMode, PendingInteractionDto} from '../shared/api.ts'
-import {CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL} from '../shared/constants.ts'
+import {CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL, CORDIS_SLOT_INPUT_DOCK} from '../shared/constants.ts'
 import type {NoteAccess} from '../shared/model.ts'
 import type {createDvlViewStore} from './stores.ts'
 import type {LearningDomain, NotesDomain} from './state.ts'
@@ -61,6 +61,26 @@ export interface LearningViewInject {
   readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>} // hooks 通道必须使用内联字面量以满足 InjectFace 模式匹配
 }
 
+// 大纲树画布的界面文案：由持有 locale 的父组件算好再传入，画布自己不碰 i18n
+export interface OutlineTreeLabels {
+  readonly fit: string
+  readonly zoomIn: string
+  readonly zoomOut: string
+  readonly emptyTree: string
+  readonly expandGroup: string
+  readonly collapseGroup: string
+  readonly currentHint: string
+  readonly lessonHint: string
+  readonly lessonPlainHint: string
+  readonly hasArtifact: string
+  readonly noArtifact: string
+  readonly groupSub: string
+  readonly currentBadge: string
+  readonly completedBadge: string
+  readonly foldedSub: (count: number) => string
+  readonly foldedHoldsCurrent: (count: number) => string
+}
+
 // 学习视图完整 props
 export type LearningViewProps = PropsRuntime<typeof CORDIS_SLOT_CONVERSATION_VIEW> & PropsStore<DvlViewStore> & InjectFace<LearningViewInject> & PropsLocale<NS>
 
@@ -70,6 +90,9 @@ export interface OutlineCardInject {}
 // 纲目浮动卡片完整 props
 export type OutlineCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvlViewStore> & InjectFace<{readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
 
+// 课件提醒卡片完整 props：与纲目卡同区、同样只读学习域快照
+export type ArtifactPresentationCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvlViewStore> & InjectFace<{readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
+
 // 笔记浮动卡片注入接口
 export interface NotesCardInject {
   readonly notes: NotesActions
@@ -78,13 +101,16 @@ export interface NotesCardInject {
 // 笔记浮动卡片完整 props
 export type NotesCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvlViewStore> & InjectFace<{readonly card: NotesCardInject, readonly hooks: {readonly notes: HostObservable<NotesSourceSnapshot>}}> & PropsLocale<NS>
 
-export type InteractionDialogProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & InjectFace<{readonly connect: (sessionId: SessionId, onEvent: (event: import('../shared/api.ts').InteractionEventDto) => void) => () => void; readonly respond: (interactionId: string, sessionId: SessionId, optionId: string) => Promise<void>}> & PropsLocale<NS>
+// 学习交互卡片：挂在输入框上方的常驻区，不遮挡回复
+// 组件本身拿不到 sessionId（owner props 只有 session/input），故由 inject 闭包把它带进来
+export type InteractionCardProps = PropsRuntime<typeof CORDIS_SLOT_INPUT_DOCK> & InjectFace<{readonly connect: (onEvent: (event: import('../shared/api.ts').InteractionEventDto) => void, onResync?: () => void) => () => void; readonly respond: (interactionId: string, optionId: string, custom?: string) => Promise<void>}> & PropsLocale<NS>
 
 // keyed present_artifact 工具视图注入接口
 export interface PresentToolViewInject {
   readonly resolveDescriptor: (cwd: string, callId: string) => Promise<ArtifactRunDescriptor | null> // 根据 cwd + callId 获取运行中展示的规范描述符
   readonly abortRun: (descriptor: ArtifactRunDescriptor) => Promise<void>
+  readonly onOpenTutor: () => Promise<void> // 为本会话开一个只读答疑子会话并打开它
 }
 
-// present_artifact 工具视图完整 props
-export type PresentToolViewProps = ToolCallViewProps & PropsStore<DvlViewStore> & InjectFace<PresentToolViewInject> & PropsLocale<NS>
+// present_artifact 工具视图完整 props：本视图不持有共享观看状态，故不挂 store
+export type PresentToolViewProps = ToolCallViewProps & InjectFace<PresentToolViewInject> & PropsLocale<NS>

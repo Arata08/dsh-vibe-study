@@ -1,81 +1,133 @@
-.body {
-    width: 100%;
-    max-height: min(520px, calc(100vh - 220px));
-    min-height: 0;
-    overflow-y: auto;
-    padding: 0 24px;
-    box-sizing: border-box;
+/* 学习交互卡片：画在输入框上方，不遮挡回复，也不用遮罩打断阅读 */
+
+/* 卡片本体：与输入框同宽，左侧一道强调色，读起来像「这一段需要你回应」 */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 38%, transparent);
+  border-left: 3px solid var(--dsw-alias-state-business-primary);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, var(--dsw-alias-bg-layer-1));
+  box-sizing: border-box;
 }
 
-.dialog {
-    width: min(680px, calc(100vw - 48px));
-    max-height: min(720px, calc(100vh - 48px));
+/* 确认内容再长也不能把输入框顶出屏幕：内部自己滚 */
+.card > .json,
+.card > .cardMarkdown {
+  max-height: min(38vh, 320px);
+  overflow-y: auto;
 }
 
-.content {
-    min-width: 0;
-    box-sizing: border-box;
+.cardHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-.header {
-    padding: 22px 24px 14px;
+/* 呼吸圆点：唯一持续的动作信号，让人注意到这里等你回应 */
+.cardDot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary);
+  animation: dvl-pulse 1.8s ease-in-out infinite;
 }
 
-.title {
-    margin: 0;
-    color: var(--dsw-alias-label-primary);
-    font-size: 16px;
-    line-height: 24px;
-    font-weight: 500;
+@keyframes dvl-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
 }
 
-.instruction {
-    margin: 0 0 16px;
-    color: var(--dsw-alias-label-secondary);
-    font-size: 13px;
-    line-height: 20px;
+.cardTitle {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.cardMarkdown {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .error {
-    margin: 0 0 12px;
-    color: var(--dsw-alias-label-danger);
-    font-size: 13px;
-    line-height: 20px;
-}
-
-.markdown {
-    padding: 14px 16px;
-    border: 1px solid var(--dsw-alias-border-l2);
-    border-radius: 8px;
-    background: var(--dsw-alias-bg-layer-1);
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .json {
-    padding: 12px 14px;
-    border: 1px solid var(--dsw-alias-border-l2);
-    border-radius: 8px;
-    background: var(--dsw-alias-bg-layer-1);
-    overflow-x: auto;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-layer-1);
+  overflow-x: auto;
 }
 
 .primitiveJson {
-    margin: 0;
-    color: var(--dsw-alias-label-primary);
-    font-family: var(--dsh-font-mono, ui-monospace, monospace);
-    font-size: 13px;
-    line-height: 20px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-.options {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 16px 24px 0;
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsh-font-mono, ui-monospace, monospace);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .option {
-    min-width: 96px;
+  min-width: 88px;
+}
+
+/* 自由输入：换行书写，因为用户要写的是问题而不是一个词 */
+.custom {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.customLabel {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.customInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  resize: vertical;
+  outline: none;
+}
+
+.customInput:focus {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.customInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
 }

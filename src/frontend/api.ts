@@ -8,6 +8,9 @@ import {DVL_SERVER_ROUTE_PREFIX} from '../shared/constants.ts'
 // 写请求统一带上自定义头，跨站页面无法不经预检伪造
 const JSON_HEADERS = {'Content-Type': 'application/json', 'X-DVL': '1'}
 
+// better-sidebar 记「主会话 → 侧边答疑线程」的 localStorage 键
+const SIDE_CHAT_THREAD_KEY = 'dsh-sidebar:v1:sidechat-thread'
+
 // 执行 JSON GET/POST 请求，非 2xx 时抛出错误
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
@@ -33,14 +36,17 @@ export function openDataChangeStream(onChange: (change: DataChangeDto) => void):
   return source
 }
 
-export function openInteractionStream(sessionId: string, onEvent: (event: InteractionEventDto) => void): EventSource {
+// onOpen 在每次（重）连上时回调：服务端连上就会把当前仍待回答的交互全量重放一遍，
+// 前端借此丢掉断线期间已被解决、却再也不会收到 resolved 的旧卡片
+export function openInteractionStream(sessionId: string, onEvent: (event: InteractionEventDto) => void, onOpen?: () => void): EventSource {
   const source = new EventSource(`${DVL_SERVER_ROUTE_PREFIX}/api/interactions/stream?sessionId=${encodeURIComponent(sessionId)}`)
+  if (onOpen !== undefined) source.onopen = () => onOpen()
   source.onmessage = event => onEvent(JSON.parse(event.data) as InteractionEventDto)
   return source
 }
 
-export function respondToInteraction(interactionId: string, sessionId: string, optionId: string): Promise<void> {
-  return requestJson<unknown>(`${DVL_SERVER_ROUTE_PREFIX}/api/interactions/${encodeURIComponent(interactionId)}/respond`, {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({sessionId, optionId})}).then(() => undefined)
+export function respondToInteraction(interactionId: string, sessionId: string, optionId: string, custom?: string): Promise<void> {
+  return requestJson<unknown>(`${DVL_SERVER_ROUTE_PREFIX}/api/interactions/${encodeURIComponent(interactionId)}/respond`, {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({sessionId, optionId, ...(custom === undefined ? {} : {custom})})}).then(() => undefined)
 }
 
 // 发起带内展示请求并返回服务端结束结果
@@ -83,6 +89,59 @@ export async function resolveDescriptor(cwd: string, callId: string): Promise<Ar
 
 // 获取不依赖工作区的全局笔记快照
 export function fetchNotes(): Promise<NotesDto> { return requestJson<NotesDto>(`${DVL_SERVER_ROUTE_PREFIX}/api/notes`) }
+
+// 查询主会话是否已有答疑会话，有则复用，避免每次点击都新建
+export function findTutorSession(sessionId: string): Promise<{readonly sessionId: string | null}> {
+  return requestJson<{sessionId: string | null}>(`${DVL_SERVER_ROUTE_PREFIX}/api/tutor?sessionId=${encodeURIComponent(sessionId)}`)
+}
+
+// 把前端已建好的会话登记为答疑会话：只写归属事件，建会话仍由前端按 workspaceId 完成
+export function markTutorSession(sessionId: string, rootSessionId: string): Promise<void> {
+  return requestJson<unknown>(`${DVL_SERVER_ROUTE_PREFIX}/api/tutor/mark`, {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({sessionId, rootSessionId})}).then(() => undefined)
+}
+
+// 向 better-sidebar 申请一条侧边答疑线程：它按主会话切出子会话并继承上下文（由宿主侧完成）
+// 它用的是信封格式 {ok, value, error}，真正的 childId 在 value 里，故不能用本文件的 requestJson
+// 路径写成相对的：better-sidebar 那边是按页面 base 解析的（反代子目录下才不会跑到前缀外面去）
+export async function startSideChat(sessionId: string): Promise<{readonly childId: string}> {
+  const response = await fetch('sidebar/api/sidechat.start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId, question: ''})})
+  const parsed = await response.json().catch(() => null) as {ok?: boolean; value?: {childId?: unknown}; error?: {message?: string}} | null
+
+  if (!response.ok || parsed === null || parsed.ok !== true) throw new Error(`DVL：开侧边答疑失败：${parsed?.error?.message ?? `HTTP ${response.status}`}`)
+
+  const childId = parsed.value?.childId
+  if (typeof childId !== 'string' || childId.length === 0) throw new Error('DVL：better-sidebar 没有给出答疑线程')
+
+  return {childId}
+}
+
+// 读某个主会话记住的侧边答疑线程：better-sidebar 把它记在 localStorage 里，键名固定
+// 没有则返回 null
+export function lastSideChatThread(sessionId: string): {readonly childId: string | null} {
+  try {
+    const raw = window.localStorage.getItem(SIDE_CHAT_THREAD_KEY)
+    if (raw === null) return {childId: null}
+
+    const map = JSON.parse(raw) as Record<string, unknown>
+    const value = map[sessionId]
+    return {childId: typeof value === 'string' && value.length > 0 ? value : null}
+  } catch {
+    return {childId: null}
+  }
+}
+
+// 记住某个主会话的侧边答疑线程：better-sidebar 的 side chat 页面挂载时会读这份记忆，
+// 把自己挂回这个线程（它内部那套 park/consume 是模块私有的，只能走同一条数据路）
+export function rememberSideChatThread(sessionId: string, childId: string): void {
+  try {
+    const raw = window.localStorage.getItem(SIDE_CHAT_THREAD_KEY)
+    const map = raw === null ? {} : JSON.parse(raw) as Record<string, unknown>
+    map[sessionId] = childId
+    window.localStorage.setItem(SIDE_CHAT_THREAD_KEY, JSON.stringify(map))
+  } catch {
+    // 记忆写不进去也不致命：side chat 会退回到「最近有内容的那个线程」
+  }
+}
 
 // 构造笔记 CRUD 操作接口，写入后的界面同步统一由后端变更流触发
 export function buildNotesActions(): NotesActions {

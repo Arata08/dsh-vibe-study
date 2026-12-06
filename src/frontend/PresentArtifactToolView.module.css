@@ -147,12 +147,18 @@
 }
 
 /* 铺满视口：会话列默认只占窗口六成多，课件需要整屏时才读得舒服
-   桌面版窗口顶部有 40px 拖拽条（app-region: drag），铺满后头部按钮正好压在它下面，
-   鼠标只会拖动窗口、点不到按钮。故从拖拽条下沿开始，并把整块摘出拖拽区 */
+   桌面版窗口顶部有拖拽条（app-region: drag），铺满后头部按钮正好压在它下面，
+   鼠标只会拖动窗口、点不到按钮。故从拖拽条下沿开始，并把整块摘出拖拽区；
+   宿主若没定义那个变量就退到 40px，宁可空出一点也不要按钮点不到。
+   这一块现在由 portal 挂到 body 上渲染：聊天流里有 transform，会把 position:fixed
+   退化成相对祖先定位，整块缩在卡片那么大的框里。
+   right 由脚本按宿主的对话列右沿覆盖：课件只占对话列那一片，右侧栏自然在旁边。
+   z-index 取 20：必须低于宿主面板（better-sidebar 的侧边栏用 25/40），
+   否则课件会盖住侧边栏；20 仍高于普通对话内容（宿主聊天区最高 10），课件不会插到面板缝里。 */
 .root[data-fullscreen] {
   position: fixed;
-  inset: var(--dsh-windows-titlebar-height, 0) 0 0 0;
-  z-index: 9000;
+  inset: var(--dsh-windows-titlebar-height, 40px) 0 0 0;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -183,6 +189,36 @@
   min-height: 0;
   max-height: none;
   resize: none;
+}
+
+/* 操作失败提示：静默吞掉错误会让人以为按钮坏了 */
+.error {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* 全屏时留在原位的那根提示条：卡片本体已被 portal 搬走，这里只占一行，
+   让「课件在哪」有迹可循，也不把下面的内容整块顶开 */
+.placeholder {
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  border: 1px dashed color-mix(in srgb, var(--dsw-alias-label-tertiary) 34%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, transparent);
+}
+
+.placeholderText {
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status {

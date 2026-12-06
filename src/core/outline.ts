@@ -47,8 +47,14 @@ function withRevision(outline: Outline): Outline {
 function visitNodes(nodes: readonly OutlineNode[], visit: (node: OutlineNode) => void): void {
     for (const node of nodes) {
         visit(node)
-        if (node.kind === 'group') visitNodes(node.children, visit)
+        visitNodes(childrenOf(node), visit)
     }
+}
+
+// 分组一定有孩子；课程可选带孩，带的就是从它分出来的后续课时
+function childrenOf(node: OutlineNode): readonly OutlineNode[] {
+    if (node.kind === 'group') return node.children
+    return node.children ?? []
 }
 
 export function outlineLessons(outline: Outline): OutlineNode[] {
@@ -67,6 +73,73 @@ export function outlineArtifactIds(outline: Outline): string[] {
     return Object.values(outline.artifactBindings)
 }
 
+// 一节课程的走向：这一课学完之后，用户还能往哪走
+// - next：这一课之后的下一课。在主线跨分组时接着往下走，在支线上就是这条支线的下一课
+// - branches：从这一课岔出去的分支，每一条都是独立分支的第一课
+// - backToMain：这一课本身就在支线上时，回主线要去的下一课
+export interface LessonExits {
+    readonly onBranch: boolean
+    readonly next: OutlineNode | null
+    readonly branches: readonly OutlineNode[]
+    readonly backToMain: OutlineNode | null
+}
+
+// 主线顺序：按树的先序走，遇到课时就收下，但不钻进课时的 children
+// （课时的 children 是岔出去的分支，不属于主线，否则支线会被当成主线的下一课）
+function trunkOrder(nodes: readonly OutlineNode[], out: OutlineNode[]): void {
+    for (const node of nodes) {
+        if (node.kind === 'group') trunkOrder(node.children, out)
+        else out.push(node)
+    }
+}
+
+// 找出某个节点的父节点，以及它在父节点 children 里的位置
+function locate(nodes: readonly OutlineNode[], targetId: string, parent: OutlineNode | null): {parent: OutlineNode | null; siblings: readonly OutlineNode[]; index: number} | null {
+    for (let index = 0; index < nodes.length; index++) {
+        const node = nodes[index]
+
+        if (node.id === targetId) return {parent, siblings: nodes, index}
+        const found = locate(childrenOf(node), targetId, node)
+        if (found !== null) return found
+    }
+
+    return null
+}
+
+export function lessonExits(outline: Outline, lessonId: string): LessonExits | null {
+    const spot = locate(outline.tree, lessonId, null)
+    if (spot === null) return null
+
+    const self = spot.siblings[spot.index]
+    const branches = childrenOf(self)
+    const trunk: OutlineNode[] = []
+    trunkOrder(outline.tree, trunk)
+
+    // 回主线要回到「最外层那条支线」所属主线课时的下一课。
+    // 支线可以自己再长（支线第一课 → 支线第二课），从支线第二课往上找到的父节点是支线第一课，
+    // 拿它去查主线就错了；所以要一路往根上找，直到碰到真正在主线上的那一课
+    const trunkIds = new Set(trunk.map(node => node.id))
+    let cursor: OutlineNode | null = spot.parent
+    let trunkAnchor: OutlineNode | null = null
+    while (cursor !== null && cursor.kind === 'lesson') {
+        if (trunkIds.has(cursor.id)) {
+            trunkAnchor = cursor
+            break
+        }
+        const up = locate(outline.tree, cursor.id, null)
+        cursor = up?.parent ?? null
+    }
+
+    if (trunkAnchor !== null) {
+        const backToMain = trunk[trunk.findIndex(node => node.id === trunkAnchor.id) + 1] ?? null
+        return {onBranch: true, next: branches[0] ?? null, branches, backToMain}
+    }
+
+    // 主线：按先序接着往下走，跨分组也不会断
+    const next = trunk[trunk.findIndex(node => node.id === lessonId) + 1] ?? null
+    return {onBranch: false, next, branches, backToMain: null}
+}
+
 export function confirmOutline(outline: Outline): void {
     if (!isSafeSegment(outline.id)) throw new Error('纲目 ID 无效')
     if (outline.title.trim().length === 0) throw new Error('纲目标题不能为空')
@@ -79,6 +152,7 @@ export function confirmOutline(outline: Outline): void {
         if (ids.has(node.id)) throw new Error(`节点 ID 重复：${node.id}`)
         if (node.title.trim().length === 0) throw new Error(`节点 ${node.id} 标题不能为空`)
         if (node.kind === 'group' && !Array.isArray(node.children)) throw new Error(`分组节点 ${node.id} 缺少 children`)
+        if (node.kind === 'lesson' && node.children !== undefined && !Array.isArray(node.children)) throw new Error(`课程节点 ${node.id} 的 children 必须是数组`)
         if (node.kind === 'lesson') lessonIds.add(node.id)
         ids.add(node.id)
     })
@@ -98,7 +172,11 @@ export function confirmOutline(outline: Outline): void {
 
 function normalizeNode(node: OutlineNode): OutlineNode {
     const description = node.description?.trim()
-    if (node.kind === 'lesson') return {id: node.id || randomUUID(), kind: 'lesson', title: node.title.trim(), ...(description ? {description} : {})}
+    if (node.kind === 'lesson') {
+        const children = node.children === undefined ? [] : node.children.map(normalizeNode)
+        return {id: node.id || randomUUID(), kind: 'lesson', title: node.title.trim(), ...(description ? {description} : {}), ...(children.length === 0 ? {} : {children})}
+    }
+
     return {id: node.id || randomUUID(), kind: 'group', title: node.title.trim(), ...(description ? {description} : {}), children: node.children.map(normalizeNode)}
 }
 

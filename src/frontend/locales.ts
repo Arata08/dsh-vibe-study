@@ -10,6 +10,21 @@ export type VibeLearningKey =
   | 'outlines.empty'
   | 'outlines.active'
   | 'outlines.nodes'
+  | 'outlines.noArtifact'
+  | 'tree.fit'
+  | 'tree.zoomIn'
+  | 'tree.zoomOut'
+  | 'tree.emptyTree'
+  | 'tree.expandGroup'
+  | 'tree.collapseGroup'
+  | 'tree.currentHint'
+  | 'tree.lessonHint'
+  | 'tree.lessonPlainHint'
+  | 'tree.hasArtifact'
+  | 'tree.noArtifact'
+  | 'tree.groupSub'
+  | 'tree.foldedSub'
+  | 'tree.foldedHoldsCurrent'
   | 'lesson.state.notStarted'
   | 'lesson.state.learning'
   | 'lesson.state.qa'
@@ -82,6 +97,10 @@ export type VibeLearningKey =
   | 'state.idle'
   | 'state.error'
   | 'card.outline.notLearning'
+  | 'card.present.title'
+  | 'card.present.kind.lesson'
+  | 'card.present.kind.review'
+  | 'card.present.kind.quiz'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -99,6 +118,21 @@ export const zh: Record<VibeLearningKey, string> = {
   'outlines.empty': '暂无纲目',
   'outlines.active': '激活',
   'outlines.nodes': '{n} 个节点',
+  'outlines.noArtifact': '这节课还没有绑定工件',
+  'tree.fit': '适应视图',
+  'tree.zoomIn': '放大',
+  'tree.zoomOut': '缩小',
+  'tree.emptyTree': '这份纲目还没有节点',
+  'tree.expandGroup': '展开这个分组',
+  'tree.collapseGroup': '收起这个分组',
+  'tree.currentHint': '当前正在学的课',
+  'tree.lessonHint': '点击查看这节课的工件',
+  'tree.lessonPlainHint': '这节课还没有绑定工件',
+  'tree.hasArtifact': '已绑定工件',
+  'tree.noArtifact': '未绑定工件',
+  'tree.groupSub': '分组',
+  'tree.foldedSub': '已收起 {n} 个节点',
+  'tree.foldedHoldsCurrent': '含当前课程 · 已收起 {n} 个节点',
   'lesson.state.notStarted': '未开始',
   'lesson.state.learning': '学习中',
   'lesson.state.qa': '答疑中',
@@ -171,6 +205,10 @@ export const zh: Record<VibeLearningKey, string> = {
   'state.idle': '本工作区尚未开启氛围学习，在会话中输入 /learn 即可开始',
   'state.error': '加载失败',
   'card.outline.notLearning': '本会话未进入氛围学习',
+  'card.present.title': '课件等你作答',
+  'card.present.kind.lesson': '课',
+  'card.present.kind.review': '复习',
+  'card.present.kind.quiz': '小测',
 }
 
 // 英文词典
@@ -184,6 +222,21 @@ export const en: Record<VibeLearningKey, string> = {
   'outlines.empty': 'No outlines yet',
   'outlines.active': 'Active',
   'outlines.nodes': '{n} nodes',
+  'outlines.noArtifact': 'This lesson has no artifact bound yet',
+  'tree.fit': 'Fit to view',
+  'tree.zoomIn': 'Zoom in',
+  'tree.zoomOut': 'Zoom out',
+  'tree.emptyTree': 'This outline has no nodes yet',
+  'tree.expandGroup': 'Expand this group',
+  'tree.collapseGroup': 'Collapse this group',
+  'tree.currentHint': 'The lesson you are on now',
+  'tree.lessonHint': 'Click to see this lesson artifact',
+  'tree.lessonPlainHint': 'No artifact bound to this lesson',
+  'tree.hasArtifact': 'Artifact bound',
+  'tree.noArtifact': 'No artifact',
+  'tree.groupSub': 'Group',
+  'tree.foldedSub': '{n} nodes folded',
+  'tree.foldedHoldsCurrent': 'Holds your current lesson · {n} nodes folded',
   'lesson.state.notStarted': 'Not started',
   'lesson.state.learning': 'Learning',
   'lesson.state.qa': 'Q&A',
@@ -256,4 +309,8 @@ export const en: Record<VibeLearningKey, string> = {
   'state.idle': 'Vibe learning is not enabled in this workspace yet. Type /learn in the session to start.',
   'state.error': 'Load failed',
   'card.outline.notLearning': 'Not Learning',
+  'card.present.title': 'Artifact waiting for you',
+  'card.present.kind.lesson': 'Lesson',
+  'card.present.kind.review': 'Review',
+  'card.present.kind.quiz': 'Quiz',
 }

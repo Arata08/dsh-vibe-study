@@ -18,11 +18,14 @@ export interface OutlineGroupNode {
   readonly children: readonly OutlineNode[]
 }
 
+// 课程节点也可以有子节点：一间课时学完之后从它分叉，是「主线继续」与「这里再展开」并存
+// 孩子多于一个时就是一个分叉点，各分支平行，学哪条由 Workflow 的 currentLessonId 决定
 export interface OutlineLessonNode {
   readonly id: string
   readonly kind: 'lesson'
   readonly title: string
   readonly description?: string
+  readonly children?: readonly OutlineNode[]
 }
 
 export type OutlineNode = OutlineGroupNode | OutlineLessonNode
@@ -77,12 +80,21 @@ export interface FeedbackEnvelope {
   readonly payload: unknown
 }
 
+// 批改里会被界面直接呈现的部分：模型在 feedback 里按约定给出，缺了就当没给
+// 评分是模型自评（0-100），不追求跨课严格可比；它只是让人一眼看出这次学得怎么样
+export interface FeedbackVerdict {
+  readonly score?: number
+  readonly comment?: string
+}
+
 export interface ArtifactRunSummary {
   readonly runId: string
   readonly state: 'active' | 'completed' | 'aborted'
   readonly hasFeedback: boolean
   readonly modifiedAt: string
   readonly inBandSessionId?: string
+  readonly inBandCallId?: string // 正在会话内呈现它的那个 Tool Call，前端据此跳到对应卡片
+  readonly verdict?: FeedbackVerdict // 批改里的评分与评语，界面用来代替赤裸的 Run ID
 }
 
 export interface ArtifactSummary extends ArtifactTarget {

@@ -4,6 +4,7 @@ import type {ContentBlock} from '@deepseek-ai/dsh-llm'
 import type {JsonValue} from '../shared/json.ts'
 import {defineTool, ToolArgsError, type GenericCallView, type ToolDefinition} from '@deepseek-ai/dsh-tools'
 import type {LearningAudience, LearningService} from '../core/index.ts'
+import {lessonExits} from '../core/outline.ts'
 import {LEARNING_ARTIFACT_PATH_PATTERN} from '../core/files.ts'
 import type {ArtifactKind} from '../shared/artifacts.ts'
 import type {OutlineNode, OutlinePhase, ReviewRating} from '../shared/model.ts'
@@ -14,9 +15,9 @@ async function confirmWrite(learning: LearningService, agent: Agent, title: stri
     try {
         const content = typeof detail === 'string' ? {kind: 'markdown' as const, text: detail} : {kind: 'json' as const, value: detail as JsonValue}
 
-        const optionId = await learning.interactions.ask({agent, title, content, options: [{id: 'confirm', label: '确认', description: '允许本次写入'}, {id: 'cancel', label: '取消', description: '放弃本次写入'}], signal})
+        const answer = await learning.interactions.ask({agent, title, content, options: [{id: 'confirm', label: '确认', description: '允许本次写入'}, {id: 'cancel', label: '取消', description: '放弃本次写入'}], signal})
 
-        return {confirmed: optionId === 'confirm'}
+        return {confirmed: answer.optionId === 'confirm'}
     } catch {
         return {confirmed: false, custom: `系统提问用户 ${title} 时出错`}
     }
@@ -40,12 +41,18 @@ const FREE_OBJECT = {type: 'object', required: true, additionalProperties: true}
 const FREE_JSON = {type: 'json'} as const
 const RATING_SCHEMA = {type: 'string', required: true, enum: ['again', 'hard', 'good', 'easy']} as const
 const ERROR_OUTCOME = {type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'error'}, detail: {type: 'string', required: true}}} as const
-const OUTLINE_TREE_EXAMPLES: JsonValue = [[{kind: 'group', title: '基础篇', children: [{kind: 'lesson', title: '第一课'}]}, {kind: 'lesson', title: '总结'}]]
-const OUTLINE_TREE_SCHEMA = {type: 'json', required: true, description: '嵌套 OutlineNode 数组。分组节点：{id?: string, kind: "group", title: string, description?: string, children: OutlineNode[]}；课程节点：{id?: string, kind: "lesson", title: string, description?: string}。更新已有大纲时先读取原大纲，并保留每个既有节点的原 id；只有新节点可以省略 id，由系统生成。tree 只描述标题、说明和拓扑，不得传入 artifactId、artifactBindings、artifact_bindings、workflow、state、parentId 或 order。工件绑定必须使用 update_outline_artifact_binding。', examples: OUTLINE_TREE_EXAMPLES} as const
+const OUTLINE_TREE_EXAMPLES: JsonValue = [
+    [{kind: 'group', title: '基础篇', children: [{kind: 'lesson', title: '第一课'}, {kind: 'lesson', title: '第二课'}]}, {kind: 'lesson', title: '总结'}],
+    // 支线示例：第二课答疑后从它岔出一条支线，支线自己是这条分支的第一课，可以接着往下长
+    [{kind: 'group', title: '基础篇', children: [{kind: 'lesson', title: '第一课'}, {kind: 'lesson', title: '第二课', children: [{kind: 'lesson', title: '支线：第二课的追问', children: [{kind: 'lesson', title: '支线下一课'}]}]}, {kind: 'lesson', title: '第三课（主线）'}]}],
+]
+const OUTLINE_TREE_SCHEMA = {type: 'json', required: true, description: '嵌套 OutlineNode 数组。分组节点：{id?: string, kind: "group", title: string, description?: string, children: OutlineNode[]}；课程节点：{id?: string, kind: "lesson", title: string, description?: string, children?: OutlineNode[]}。课程节点的 children 是从这一课岔出去的分支，**每一个孩子都是一条独立分支的第一课**，而不是「原来的下一课」：主线的顺序由同一个分组里的兄弟课时决定，跟 children 无关。因此答疑后要加支线时，把支线课时放进当前课程的 children，它就成为一条并列的分支主线；支线自己还能再挂 children 继续往下长，那是这条分支内部的下一课。只挂一个孩子也同样是分支，不会被当成主线里的顺序课时。学哪条由 update_outline_workflow 的 current_lesson_id 决定。更新已有大纲时先读取原大纲，并保留每个既有节点的原 id；只有新节点可以省略 id，由系统生成。tree 只描述标题、说明和拓扑，不得传入 artifactId、artifactBindings、artifact_bindings、workflow、state、parentId 或 order。工件绑定必须使用 update_outline_artifact_binding。', examples: OUTLINE_TREE_EXAMPLES} as const
 
 // 工具按会话角色声明：根学习会话拿全套，创作子代理只拿创作与只读工具
 const ROOT: readonly LearningAudience[] = ['root']
 const AUTHORING: readonly LearningAudience[] = ['root', 'author']
+// 只读角色拿的：能看大纲、能读笔记、能查某次作答的终局，但改不了任何东西
+const READONLY: readonly LearningAudience[] = ['root', 'author', 'tutor']
 
 export function installLearningTools(ctx: Context, learning: LearningService): () => void {
     const disposers: Array<() => void> = []
@@ -97,7 +104,7 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
         presentCall: args => genericCard(`呈现 ${String(args.kind)} 工件`, 'other', args.path)
     }))
 
-    register(ROOT, defineTool({
+    register(READONLY, defineTool({
         name: 'get_run_outcome',
         description: '读取指定 Run 的持久终局。没有 outcome.json 时返回 active；不会创建或终结 Run。',
         parameters: {kind: KIND_SCHEMA, artifact_id: ARTIFACT_ID_SCHEMA, run_id: {type: 'string', required: true, description: 'Run ID'}},
@@ -144,7 +151,7 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
         presentCall: args => genericCard('保存批改', 'other', args.run_id)
     }))
 
-    register(AUTHORING, defineTool({
+    register(READONLY, defineTool({
         name: 'get_outline',
         description: '读取一个大纲的完整树、其 Workflow 状态、其工件绑定情况。',
         parameters: {outline_id: {type: 'string', required: true}},
@@ -165,11 +172,13 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
     }))
 
     // TIPS：工具，更新大纲
+    // 这里刻意不弹确认框：大纲只是「打算学什么」的骨架，写错了随时能再 update 一次，
+    // 不像笔记那样承载用户自己的文字。少一次弹窗，进入学习的路就少一次卡顿
     register(ROOT, defineTool({
         name: 'update_outline',
-        description: '创建或更新树形大纲的标题、说明和拓扑，不设置工件绑定，也不改变根级 Workflow。outline_id，如是更新原有大纲则必须传入其，而新建大纲时也须显式传入 null。更新前先调用 get_outline，并保留既有节点 ID。是否确定更新，工具会自行询问用户确认，无需模型额外预先询问。',
+        description: '创建或更新树形大纲的标题、说明和拓扑，不设置工件绑定，也不改变根级 Workflow。outline_id，如是更新原有大纲则必须传入其，而新建大纲时也须显式传入 null。更新前先调用 get_outline，并保留既有节点 ID。本工具直接落盘，不会询问用户确认。',
         parameters: {outline_id: {required: true, description: '必须明确选择操作：传 null 表示新建大纲；传入原有大纲 ID 表示更新该大纲。更新时不得省略、伪造或改写 ID；传入不存在的 ID 会返回错误。', oneOf: [{type: 'string'}, {type: 'null'}]}, title: {type: 'string', required: true}, tree: OUTLINE_TREE_SCHEMA},
-        output: {schema: {oneOf: [{type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'confirmed'}, outline: FREE_OBJECT}}, {type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'cancelled'}, detail: {type: 'string'}}}, ERROR_OUTCOME]}, render: (_args, value) => textBlocks(value)},
+        output: {schema: {oneOf: [{type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'succeeded'}, outline: FREE_OBJECT}}, ERROR_OUTCOME]}, render: (_args, value) => textBlocks(value)},
         async execute(args: {outline_id: string | null; title: string; tree: JsonValue}, exec) {
             const agent = requireAgent(exec)
             const cwd = requireCwd(agent)
@@ -177,12 +186,8 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
                 if (!Array.isArray(args.tree)) return {outcome: 'error' as const, detail: 'tree 必须是数组'}
 
                 const outline = await learning.normalizeOutline(cwd, {title: args.title, tree: args.tree as unknown as OutlineNode[]}, args.outline_id)
-
-                const answer = await confirmWrite(learning, agent, args.outline_id === null ? `新建大纲「${args.title}」？` : `更新大纲「${args.title}」？`, outline.tree, exec.signal)
-                if (!answer.confirmed) return {outcome: 'cancelled' as const, ...(answer.custom === undefined ? {} : {detail: answer.custom})}
-
                 const saved = await learning.saveOutline(cwd, outline, agent)
-                return {outcome: 'confirmed' as const, outline: saved as unknown as Record<string, JsonValue>}
+                return {outcome: 'succeeded' as const, outline: saved as unknown as Record<string, JsonValue>}
             } catch (error: unknown) {
                 return {outcome: 'error' as const, detail: errorText(error)}
             }
@@ -190,22 +195,20 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
         presentCall: args => genericCard(args.outline_id === null ? '创建大纲' : '更新大纲', 'other', args.title)
     }))
 
-    // THINKING：我感觉这个绑定工件可以不用问用户
+    // 绑定只是把已存在的工件挂到课程上，可随时解除，不写用户内容，因此不弹确认框
     register(ROOT, defineTool({
         name: 'update_outline_artifact_binding',
-        description: '设置或解除大纲课程节点的 Lesson Artifact 绑定。outline_id 和 lesson_id 必须传入原有 ID；artifact_id 传工件 ID 表示绑定，传 null 表示解除绑定。本工具不改变 tree 或 Workflow，会自行询问用户确认。',
+        description: '设置或解除大纲课程节点的 Lesson Artifact 绑定。outline_id 和 lesson_id 必须传入原有 ID；artifact_id 传工件 ID 表示绑定，传 null 表示解除绑定。本工具不改变 tree 或 Workflow，也不询问用户确认，调用即生效。',
         parameters: {outline_id: {type: 'string', required: true, description: '目标大纲的原有 ID'}, lesson_id: {type: 'string', required: true, description: '目标课程节点的原有 ID，必须指向 kind 为 lesson 的节点'}, artifact_id: {required: true, description: '传入已存在的 Lesson Artifact ID 进行绑定；传 null 解除该课程的绑定。', oneOf: [{type: 'string'}, {type: 'null'}]}},
-        output: {schema: {oneOf: [{type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'confirmed'}, outline: FREE_OBJECT}}, {type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'cancelled'}, detail: {type: 'string'}}}, ERROR_OUTCOME]}, render: (_args, value) => textBlocks(value)},
+        output: {schema: {oneOf: [{type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'succeeded'}, outline: FREE_OBJECT}}, ERROR_OUTCOME]}, render: (_args, value) => textBlocks(value)},
         async execute(args: {outline_id: string; lesson_id: string; artifact_id: string | null}, exec) {
             const agent = requireAgent(exec)
             const cwd = requireCwd(agent)
             try {
                 const outline = await learning.readOutline(cwd, args.outline_id)
                 if (outline === null) return {outcome: 'error' as const, detail: `大纲不存在：${args.outline_id}`}
-                const answer = await confirmWrite(learning, agent, args.artifact_id === null ? `解除课程「${args.lesson_id}」的工件绑定？` : `为课程「${args.lesson_id}」绑定工件？`, {outlineId: args.outline_id, lessonId: args.lesson_id, artifactId: args.artifact_id}, exec.signal)
-                if (!answer.confirmed) return {outcome: 'cancelled' as const, ...(answer.custom === undefined ? {} : {detail: answer.custom})}
                 const updated = await learning.updateOutlineArtifactBinding(cwd, args.outline_id, args.lesson_id, args.artifact_id, agent)
-                return {outcome: 'confirmed' as const, outline: updated as unknown as Record<string, JsonValue>}
+                return {outcome: 'succeeded' as const, outline: updated as unknown as Record<string, JsonValue>}
             } catch (error: unknown) {
                 return {outcome: 'error' as const, detail: errorText(error)}
             }
@@ -254,6 +257,70 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
             }
         },
         presentCall: args => genericCard('激活大纲', 'other', args.outline_id)
+    }))
+
+    // 问答之后的下一步：没问题就继续往前走，有问题就当场提问并从这一节岔出一条支线
+    // 选项按大纲实况动态生成：这一课在支线上就给「回主线」，支线还有下一课就给「继续这条支线」，
+    // 免得模型自己发挥出「推荐加支线」「重写这一节」等一堆等权重的选项
+    register(ROOT, defineTool({
+        name: 'ask_next_step',
+        description: `一节课程批改完、进入 qa 之后，用它问用户接下来怎么走。不用等用户先提问题 —— 没人提问反而更需要问，否则回合会空着结束。
+
+走向有三种，工具会按大纲实况挑出适用的：\`next\` 表示用户没有其他问题、继续往前走（在支线上就是这条支线的下一节）；\`back-to-main\` 表示这一课在支线上、用户要回主线；\`ask\` 表示用户还有问题，此时用户在输入框里写下问题，本工具把问题原样带回来给你。用户写了问题时，你要针对那个问题继续答疑，并按需要从当前课程岔出一条支线课时。
+
+调用前先确保：批改与 save_feedback 都已完成。本工具不改变任何大纲或 Workflow，只负责取回用户的决定。`,
+        parameters: {outline_id: {type: 'string', required: true, description: '当前大纲 ID'}, lesson_id: {type: 'string', required: true, description: '刚批改完的那节课的 ID'}, lesson_title: {type: 'string', description: '刚批改完的那节课标题，用于对话框标题'}, question_label: {type: 'string', description: '输入框上方的引导语，默认「有什么想问的？」'}, question_placeholder: {type: 'string', description: '输入框占位文字'}},
+        output: {
+            schema: {oneOf: [
+                {type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'next'}, target_lesson_id: {type: 'string'}, target_lesson_title: {type: 'string'}}},
+                {type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'back-to-main'}, target_lesson_id: {type: 'string'}, target_lesson_title: {type: 'string'}}},
+                {type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'ask'}, question: {type: 'string', required: true}}},
+                ERROR_OUTCOME
+            ]},
+            render: (_args, value) => textBlocks(value)
+        },
+        async execute(args: {outline_id: string; lesson_id: string; lesson_title?: string; question_label?: string; question_placeholder?: string}, exec) {
+            const agent = requireAgent(exec)
+            try {
+                const outline = await learning.readOutline(requireCwd(agent), args.outline_id)
+                if (outline === null) return {outcome: 'error' as const, detail: `大纲不存在：${args.outline_id}`}
+
+                const exits = lessonExits(outline, args.lesson_id)
+                if (exits === null) return {outcome: 'error' as const, detail: `课程不在该大纲里：${args.lesson_id}`}
+
+                const options: Array<{id: string; label: string; description: string}> = []
+                // 这一课岔出过支线：给一个明确入口，否则用户只能靠「提问」绕过去
+                const branch = exits.branches[0]
+                if (branch !== undefined) options.push({id: 'branch', label: '走这条支线', description: `支线：${branch.title}`})
+                if (exits.next !== null) options.push({id: 'next', label: exits.onBranch ? '继续这条支线' : '进入下一节', description: `下一节：${exits.next.title}`})
+                if (exits.backToMain !== null) options.push({id: 'back-to-main', label: '回主线', description: `回主线：${exits.backToMain.title}`})
+                // 走到头时也得给个明确出路，不能只剩「提问」
+                if (options.length === 0) options.push({id: 'next', label: '结束这门课', description: '没有后续课时了'})
+                options.push({id: 'ask', label: '提问', description: '写下来，我针对这个问题讲'})
+
+                const hint = options.length === 2 ? '还有想问的就写下来，我会针对它讲；没有的话我们就到这儿。' : '没有其他问题就继续往前走；还有想问的，就写下来，我会针对它讲，并从这一节为你岔出一条支线。'
+                const answer = await learning.interactions.ask({
+                    agent,
+                    title: args.lesson_title === undefined ? '接下来' : `「${args.lesson_title}」讲完了，接下来怎么走？`,
+                    content: {kind: 'markdown', text: hint},
+                    options,
+                    allowCustom: true,
+                    customLabel: args.question_label ?? '有什么想问的？',
+                    customPlaceholder: args.question_placeholder ?? '把问题写在这里，然后点「提问」',
+                    signal: exec.signal,
+                })
+
+                if (answer.optionId === 'ask') return {outcome: 'ask' as const, question: answer.custom ?? ''}
+                if (answer.optionId === 'branch' && branch !== undefined) return {outcome: 'next' as const, target_lesson_id: branch.id, target_lesson_title: branch.title}
+                if (answer.optionId === 'back-to-main' && exits.backToMain !== null) return {outcome: 'back-to-main' as const, target_lesson_id: exits.backToMain.id, target_lesson_title: exits.backToMain.title}
+
+                // 选「进入下一节」但确实没有下一节：这是最后一课，交回空走向由模型收尾
+                return exits.next === null ? {outcome: 'next' as const} : {outcome: 'next' as const, target_lesson_id: exits.next.id, target_lesson_title: exits.next.title}
+            } catch (error: unknown) {
+                return {outcome: 'error' as const, detail: errorText(error)}
+            }
+        },
+        presentCall: args => genericCard('询问下一步', 'other', args.lesson_title)
     }))
 
     register(AUTHORING, defineTool({
@@ -385,7 +452,7 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
         presentCall: args => genericCard('纳入临时复习期次', 'other', args.temporary_round_id)
     }))
 
-    register(ROOT, defineTool({
+    register(READONLY, defineTool({
         name: 'filter_notes',
         description: '按标签筛选模型可读的笔记。当前工作区由会话隐含。',
         parameters: {tags: {type: 'array', required: true, items: {type: 'string'}}},
@@ -401,7 +468,7 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
         presentCall: () => genericCard('筛选笔记', 'read')
     }))
 
-    register(ROOT, defineTool({
+    register(READONLY, defineTool({
         name: 'get_note',
         description: '读取一条模型可读笔记。',
         parameters: {note_id: {type: 'string', required: true}},

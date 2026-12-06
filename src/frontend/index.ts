@@ -9,9 +9,10 @@ import type {} from '@deepseek-ai/dsh-api-workspace-controller/client' // 仅用
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client' // 仅用于合并 ctx.uiWorkspace 的 Context 类型
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client' // 仅用于合并 ctx.slots 的 Context 类型
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client' // 仅用于合并 conversation.view、header utilities 等 SlotMap 类型
-import {abortRun, buildNotesActions, createDirectRun, deleteLearningEntity, fetchLearningData, fetchLearningWorkspace, fetchNotes, inbandPresentExisting, openDataChangeStream, openInteractionStream, respondToInteraction, resolveDescriptor, runUrl, startDueReview} from './api.ts'
+import {abortRun, buildNotesActions, createDirectRun, deleteLearningEntity, fetchLearningData, fetchLearningWorkspace, fetchNotes, inbandPresentExisting, lastSideChatThread, markTutorSession, openDataChangeStream, openInteractionStream, rememberSideChatThread, respondToInteraction, resolveDescriptor, runUrl, startDueReview, startSideChat} from './api.ts'
 import type {LearningApi, LearningViewInject, NotesActions, NotesCardInject, PresentToolViewInject} from './contract.ts'
 import {LearningView} from './LearningView.tsx'
+import {ArtifactPresentationCard} from './ArtifactPresentationCard.tsx'
 import {en, NS, zh} from './locales.ts'
 import {NotesCard} from './NotesCard.tsx'
 import {OutlineCard} from './OutlineCard.tsx'
@@ -20,7 +21,7 @@ import {InteractionDialog} from './InteractionDialog.tsx'
 import {createDvlViewStore, idleLearningDomain, idleNotesDomain, idleWorkspaceDomain} from './stores.ts'
 import type {ArtifactCategory} from '../shared/artifacts.ts'
 import type {DataChangeDto, InbandPresentResult} from '../shared/api.ts'
-import {CORDIS_EFFECT_DATA_CHANGE_SUBSCRIBER, CORDIS_EFFECT_DICTIONARIES, CORDIS_EFFECT_LEARNING_DATA_CONTROLLER, CORDIS_EFFECT_LEARNING_VIEW_TAB, CORDIS_EFFECT_LIFECYCLE_CONTROLLER, CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL, CORDIS_SLOT_TOOL_CALL_TOOLVIEW, DVL_INTERACTION_DIALOG_ID, LEARNING_NOTES_CARD_ID, LEARNING_OUTLINE_CARD_ID, LEARNING_VIEW_ID} from '../shared/constants.ts'
+import {CORDIS_EFFECT_DATA_CHANGE_SUBSCRIBER, CORDIS_EFFECT_DICTIONARIES, CORDIS_EFFECT_LEARNING_DATA_CONTROLLER, CORDIS_EFFECT_LEARNING_VIEW_TAB, CORDIS_EFFECT_LIFECYCLE_CONTROLLER, CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL, CORDIS_SLOT_INPUT_DOCK, CORDIS_SLOT_TOOL_CALL_TOOLVIEW, DVL_INTERACTION_DIALOG_ID, LEARNING_NOTES_CARD_ID, LEARNING_OUTLINE_CARD_ID, LEARNING_PRESENT_CARD_ID, LEARNING_VIEW_ID} from '../shared/constants.ts'
 import type {LearningSourceState, NotesSourceState, WorkspaceSourceState} from './state.ts'
 
 // 必需服务，目标 slot 由 ui-conversation 声明，因此 apply 会通过 slots.inject 等待它们
@@ -376,20 +377,77 @@ export function apply(ctx: ClientContext): void {
         },
     }, OutlineCard))
 
+    // 有课件在等作答时，在会话头部亮一张提醒卡：点一下就跳到那张课件并全屏
+    ctx.slots.inject(CORDIS_SLOT_FOR_MY_EX_PANEL, () => ctx.slots.register({
+        name: CORDIS_SLOT_FOR_MY_EX_PANEL, id: LEARNING_PRESENT_CARD_ID, order: 25, locale: NS, store,
+        inject: (sessionId: SessionId): { hooks: { learning: SnapshotStore<LearningSourceState> } } => {
+            if (mainSelection === null) queueMicrotask(() => reportSession(sessionId))
+            return {hooks: {learning: learningSource}}
+        },
+    }, ArtifactPresentationCard))
+
     ctx.slots.inject(CORDIS_SLOT_FOR_MY_EX_PANEL, () => ctx.slots.register({
         name: CORDIS_SLOT_FOR_MY_EX_PANEL, id: LEARNING_NOTES_CARD_ID, order: 40, locale: NS, store,
         inject: (): { card: NotesCardInject, hooks: { notes: SnapshotStore<NotesSourceState> } } => ({card: {notes: makeNotes()}, hooks: {notes: notesSource}}),
     }, NotesCard))
 
-    // TIPS：私家高级交互弹窗
-    ctx.slots.inject(CORDIS_SLOT_FOR_MY_EX_PANEL, () => ctx.slots.register({
-        name: CORDIS_SLOT_FOR_MY_EX_PANEL, id: DVL_INTERACTION_DIALOG_ID, order: 1000, locale: NS,
-        inject: (): {connect: (sessionId: SessionId, onEvent: (event: import('../shared/api.ts').InteractionEventDto) => void) => () => void; respond: typeof respondToInteraction} => ({connect: (sessionId, onEvent) => { const source = openInteractionStream(sessionId, onEvent); return () => source.close() }, respond: respondToInteraction}),
+    // TIPS：私家学习交互卡片
+    // 挂在输入框上方的常驻区，而不是回合末尾：回合末尾那个 slot 要等 turn/end 才渲染，
+    // 而交互恰恰是工具在 turn 内阻塞等待用户的，挂过去就是「等用户回答才结束回合，
+    // 等回合结束才显示提问」的死锁，界面会永远停在工具调用那一行
+    ctx.slots.inject(CORDIS_SLOT_INPUT_DOCK, () => ctx.slots.register({
+        name: CORDIS_SLOT_INPUT_DOCK, id: DVL_INTERACTION_DIALOG_ID, order: 60, locale: NS,
+        // sessionId 由 inject 带进来：dock 的 owner props 里只有 session 与 input
+        inject: (sessionId: SessionId): {connect: (onEvent: (event: import('../shared/api.ts').InteractionEventDto) => void, onResync?: () => void) => () => void; respond: (interactionId: string, optionId: string, custom?: string) => Promise<void>} => ({
+            connect: (onEvent, onResync) => { const source = openInteractionStream(sessionId, onEvent, onResync); return () => source.close() },
+            respond: (interactionId, optionId, custom) => respondToInteraction(interactionId, sessionId, optionId, custom),
+        }),
     }, InteractionDialog))
 
     // TIPS：挂载 IN-BAND工件展现 视图
-    ctx.slots.inject(CORDIS_SLOT_TOOL_CALL_TOOLVIEW, () => ctx.slots.register({
-        name: CORDIS_SLOT_TOOL_CALL_TOOLVIEW, key: 'present_artifact', locale: NS, store,
-        inject: (): PresentToolViewInject => ({resolveDescriptor: (cwd, callId) => resolveDescriptor(cwd, callId), abortRun: async descriptor => abortRun(descriptor.workspaceId, descriptor.kind === 'lesson' ? 'lessons' : descriptor.kind === 'review' ? 'reviews' : 'quizzes', descriptor.artifactId, descriptor.runId)}),
-    }, InBandPresentArtifactView))
+    // 宿主的 wire-controller 也占了 present_artifact 这个 key，而 keyed slot 规定
+    // 「同 key 同 priority 直接抛错」，我们此前没写 priority（默认 0）与它撞上，
+    // 注册因此失败、退回宿主自带的通用行。抬高 priority 既避开冲突又压过它。
+    ctx.slots.inject(CORDIS_SLOT_TOOL_CALL_TOOLVIEW, () => {
+        try {
+            return ctx.slots.register({
+                name: CORDIS_SLOT_TOOL_CALL_TOOLVIEW, key: 'present_artifact', priority: 10, locale: NS,
+                inject: (sessionId: SessionId): PresentToolViewInject => ({
+                    resolveDescriptor: (cwd, callId) => resolveDescriptor(cwd, callId),
+                    abortRun: async descriptor => abortRun(descriptor.workspaceId, descriptor.kind === 'lesson' ? 'lessons' : descriptor.kind === 'review' ? 'reviews' : 'quizzes', descriptor.artifactId, descriptor.runId),
+                    // 课件里冒出的问题：在侧边栏开一条 side chat 线程。
+                    // 借 better-sidebar 现成的 side chat：它按主会话切出子会话并继承上下文
+                    // （继承由宿主侧完成：子会话的种子就是父会话的完整事件日志），且就开在侧边，
+                    // 左边课件右边聊天，两边互不遮挡。
+                    onOpenTutor: async () => {
+                        const sidebar = ctx.get('betterSidebar')
+                        if (sidebar === undefined) throw new Error('DVL：没有装 dsh-better-sidebar，开不出侧边答疑')
+
+                        const remembered = lastSideChatThread(String(sessionId))
+                        const childId = remembered.childId ?? (await startSideChat(String(sessionId))).childId
+                        if (childId.length === 0) throw new Error('DVL：better-sidebar 没有给出答疑线程')
+
+                        // 给它打 tutor 标记：记录「这个线程属于哪个学习会话」的谱系。
+                        // 打标记失败不阻断：side chat 线程靠它自己写的 subagent/descriptor
+                        // （provider 为 sidechat）就能被 DVL 认成答疑角色，标记只是补一份谱系
+                        await markTutorSession(childId, String(sessionId)).catch((error: unknown) => {
+                            console.warn('[DVL] 给侧边答疑线程打归属标记失败（不影响使用）：', error)
+                        })
+
+                        // 记住「主会话 → 线程」：side chat 页面挂载时读这份记忆来挂回线程。
+                        // 它内部那套 park/consume 是模块私有的，只能走同一条数据路。
+                        rememberSideChatThread(String(sessionId), childId)
+
+                        // target: 'side' 让它落在右侧栏的新分栏里，而不是替换当前视图
+                        const cwd = getCwdOrNullBySessionId(sessionId)
+                        sidebar.openTab({type: 'sidechat', meta: {threadId: childId}, target: 'side'}, {sessionId: String(sessionId), ...(cwd === null ? {} : {cwd})})
+                    },
+                }),
+            }, InBandPresentArtifactView)
+        } catch (error: unknown) {
+            // 注册失败会退回宿主的通用工具行，课件就展不开；必须留下可见的记录
+            console.error('[DVL] present_artifact 工具视图注册失败，课件将退回通用行：', error)
+            return () => undefined
+        }
+    })
 }

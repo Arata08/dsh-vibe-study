@@ -37,10 +37,11 @@ assert.ok(learning !== undefined, '学习服务未能挂载')
 const record = (type, data) => ({type: `plugin:dsh-vibe-learning/${type}`, ignorable: true, seq: 0, time: 0, data})
 const fold = events => events.reduce((state, event) => dvlLearningProjection.apply(state, event), dvlLearningProjection.init())
 
-await check('投影：进入单向、纲目后写后得、子代理归属只认第一条', () => {
-    assert.deepEqual(fold([]), {entered: false, activeOutlineId: null, delegatedFrom: null})
-    assert.deepEqual(fold([record('enter', {}), record('change-outline', {outlineId: 'a'}), record('change-outline', {outlineId: null}), record('enter', {})]), {entered: true, activeOutlineId: null, delegatedFrom: null})
+await check('投影：进入单向、纲目后写后得、子代理与答疑归属只认第一条', () => {
+    assert.deepEqual(fold([]), {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null})
+    assert.deepEqual(fold([record('enter', {}), record('change-outline', {outlineId: 'a'}), record('change-outline', {outlineId: null}), record('enter', {})]), {entered: true, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null})
     assert.equal(fold([record('delegate', {rootSessionId: 'r1'}), record('delegate', {rootSessionId: 'r2'})]).delegatedFrom, 'r1')
+    assert.equal(fold([record('tutor', {rootSessionId: 't1'}), record('tutor', {rootSessionId: 't2'})]).tutoredFrom, 't1')
 })
 
 await check('投影：非 ignorable、非本插件或载荷无效的事件一律忽略', () => {
@@ -224,7 +225,12 @@ server.close()
 // ---工具：按会话角色声明，参数错误改写为中文---
 
 const tools = new Map()
-installLearningTools({tools: {register: (def, options) => { tools.set(def.name, {def, options}); return () => {} }}}, learning)
+// 真宿主对同名工具会直接抛错并中断整批注册，这里必须同样严格，否则重复注册会悄悄溜过去
+installLearningTools({tools: {register: (def, options) => {
+    assert.equal(tools.has(def.name), false, `工具 ${def.name} 被注册了两次`)
+    tools.set(def.name, {def, options})
+    return () => {}
+}}}, learning)
 const agent = {id: 's1', session: {header: {cwd: ws}}}
 const whenOf = async (name, audience) => {
     const original = learning.audienceOf
@@ -236,11 +242,18 @@ const whenOf = async (name, audience) => {
     }
 }
 
-await check('工具：未进入学习的会话一个都不声明，创作子代理只拿创作与只读工具', async () => {
+await check('工具：未进入学习的会话一个都不声明，创作子代理与答疑子会话只拿只读与创作工具', async () => {
     for (const name of tools.keys()) assert.equal(await whenOf(name, 'none'), false, name)
     const authored = []
     for (const name of tools.keys()) if (await whenOf(name, 'author')) authored.push(name)
-    assert.deepEqual(authored.sort(), ['allocate_artifact', 'get_outline', 'get_review_plan'])
+    assert.deepEqual(authored.sort(), ['allocate_artifact', 'get_note', 'get_outline', 'get_review_plan', 'get_run_outcome', 'filter_notes'].sort())
+
+    // 答疑子会话只读：能看，但绝不能改
+    const tutored = []
+    for (const name of tools.keys()) if (await whenOf(name, 'tutor')) tutored.push(name)
+    assert.deepEqual(tutored.sort(), ['filter_notes', 'get_note', 'get_outline', 'get_run_outcome'].sort())
+    for (const name of ['update_outline', 'update_outline_workflow', 'present_artifact', 'save_feedback', 'ask_next_step']) assert.equal(await whenOf(name, 'tutor'), false, `答疑子会话不该拿到写工具 ${name}`)
+
     assert.equal(await whenOf('update_outline', 'root'), true)
 })
 

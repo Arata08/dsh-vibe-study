@@ -161,6 +161,50 @@
   list-style: none;
 }
 
+/* 树画布的容器：给它一个明确高度，画布才能自己量视口 */
+.outlineBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+
+/* 选中节点的详情：工件与作答记录放树下面，不挤进画布 */
+.nodeDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.nodeDetailHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nodeDetailTitle {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nodeDetailDesc {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 .node {
   display: flex;
   flex-direction: column;
@@ -329,13 +373,51 @@
   line-height: 18px;
 }
 
-.runId {
+/* 作答记录：序号与评语占主要位置，状态与时间退到右边
+   原来这里显示赤裸的 Run UUID（等宽字体），读不出任何信息，故整块重做 */
+.runIndex {
+  flex: 0 0 auto;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 评分：三档配色，让人一眼分出这次学得怎么样 */
+.scoreBadge {
+  flex: 0 0 auto;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.scoreHigh {
+  background: var(--dsw-alias-state-success-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.scoreMid {
+  background: var(--dsw-alias-state-warn-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.scoreLow {
+  background: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+/* 评语：一句话，超出就省略，悬停看全文 */
+.runComment {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 18px;
   text-overflow: ellipsis;
-  color: var(--dsw-alias-label-secondary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: nowrap;
 }
 
@@ -363,6 +445,18 @@
   border-top: none;
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+/* 铺满之后把拖动条收掉：fixed 且四边贴满时它没有可拖的余地，
+   留着只会让人往上一推就把整个画布拖出视口，看起来像卡死 */
+.preview[data-fullscreen] .previewResize {
+  display: none;
+}
+
+.preview[data-fullscreen] .previewHeader {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
 }
 
 /* 拖动条：贴在预览区上沿，鼠标移上去变上下箭头 */
