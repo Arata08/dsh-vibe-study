@@ -268,7 +268,7 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
 
 走向有三种，工具会按大纲实况挑出适用的：\`next\` 表示用户没有其他问题、继续往前走（在支线上就是这条支线的下一节）；\`back-to-main\` 表示这一课在支线上、用户要回主线；\`ask\` 表示用户还有问题，此时用户在输入框里写下问题，本工具把问题原样带回来给你。用户写了问题时，你要针对那个问题继续答疑，并按需要从当前课程岔出一条支线课时。
 
-调用前先确保：批改与 save_feedback 都已完成。本工具不改变任何大纲或 Workflow，只负责取回用户的决定。`,
+调用前先确保：完整批改已经写在对话正文里（逐题说明、作业点评、下一步建议），且 save_feedback 已完成。用户要先读到批改，才知道自己懂没懂、该追问还是往下走；只给 score 与 comment 不算批改。本工具不改变任何大纲或 Workflow，只负责取回用户的决定。`,
         parameters: {outline_id: {type: 'string', required: true, description: '当前大纲 ID'}, lesson_id: {type: 'string', required: true, description: '刚批改完的那节课的 ID'}, lesson_title: {type: 'string', description: '刚批改完的那节课标题，用于对话框标题'}, question_label: {type: 'string', description: '输入框上方的引导语，默认「有什么想问的？」'}, question_placeholder: {type: 'string', description: '输入框占位文字'}},
         output: {
             schema: {oneOf: [
@@ -298,11 +298,15 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
                 if (options.length === 0) options.push({id: 'next', label: '结束这门课', description: '没有后续课时了'})
                 options.push({id: 'ask', label: '提问', description: '写下来，我针对这个问题讲'})
 
-                const hint = options.length === 2 ? '还有想问的就写下来，我会针对它讲；没有的话我们就到这儿。' : '没有其他问题就继续往前走；还有想问的，就写下来，我会针对它讲，并从这一节为你岔出一条支线。'
+                // 卡片里再带一份刚保存的批改摘要：用户得先看见自己考得怎么样，才谈得上决定追问还是下一节
+                const boundArtifactId = outline.artifactBindings[args.lesson_id]
+                const verdict = boundArtifactId === undefined ? undefined : (await learning.runs.list('lesson', boundArtifactId, requireCwd(agent))).find(run => run.verdict !== undefined)?.verdict
+                const gradeLine = verdict === undefined ? '' : `**本次批改：${verdict.score === undefined ? '' : `${verdict.score} 分 · `}${verdict.comment ?? ''}**\n\n`
+                const hint = options.length === 2 ? '先看上面那段批改：还有想问的就写下来，我会针对它讲；觉得懂了就到这儿。' : '先看上面那段批改：还有想问的就写下来，我会针对它讲，并从这一节为你岔出一条支线；觉得懂了就继续往前走。'
                 const answer = await learning.interactions.ask({
                     agent,
                     title: args.lesson_title === undefined ? '接下来' : `「${args.lesson_title}」讲完了，接下来怎么走？`,
-                    content: {kind: 'markdown', text: hint},
+                    content: {kind: 'markdown', text: `${gradeLine}${hint}`},
                     options,
                     allowCustom: true,
                     customLabel: args.question_label ?? '有什么想问的？',

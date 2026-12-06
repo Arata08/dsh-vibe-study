@@ -419,6 +419,8 @@ export function apply(ctx: ClientContext): void {
                     // 借 better-sidebar 现成的 side chat：它按主会话切出子会话并继承上下文
                     // （继承由宿主侧完成：子会话的种子就是父会话的完整事件日志），且就开在侧边，
                     // 左边课件右边聊天，两边互不遮挡。
+                    notes: {notes: makeNotes()},
+                    hooks: {notes: notesSource},
                     onOpenTutor: async () => {
                         const sidebar = ctx.get('betterSidebar')
                         if (sidebar === undefined) throw new Error('DVL：没有装 dsh-better-sidebar，开不出侧边答疑')

@@ -56,6 +56,8 @@ export type VibeLearningKey =
   | 'present.fullscreen'
   | 'present.exitFullscreen'
   | 'present.refresh'
+  | 'present.notes'
+  | 'present.notesClose'
   | 'present.collapse'
   | 'present.expand'
   | 'present.url'
@@ -164,6 +166,8 @@ export const zh: Record<VibeLearningKey, string> = {
   'present.fullscreen': '放大',
   'present.exitFullscreen': '缩小',
   'present.refresh': '刷新',
+  'present.notes': '笔记',
+  'present.notesClose': '收起笔记',
   'present.collapse': '收起',
   'present.expand': '展开',
   'present.url': 'URL',
@@ -268,6 +272,8 @@ export const en: Record<VibeLearningKey, string> = {
   'present.fullscreen': 'Expand',
   'present.exitFullscreen': 'Shrink',
   'present.refresh': 'Refresh',
+  'present.notes': 'Notes',
+  'present.notesClose': 'Hide notes',
   'present.collapse': 'Collapse',
   'present.expand': 'Expand',
   'present.url': 'URL',

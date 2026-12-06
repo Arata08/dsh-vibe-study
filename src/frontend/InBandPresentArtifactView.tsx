@@ -7,6 +7,7 @@ import type {ToolResultNode} from '@deepseek-ai/dsh-client-ui-conversation/clien
 import type {PresentToolViewProps} from './contract.ts'
 import type {ArtifactRunDescriptor} from '../shared/api.ts'
 import {PRESENT_FOCUS_EVENT} from '../shared/constants.ts'
+import {NotesPanel} from './NotesPanel.tsx'
 import css from './PresentArtifactToolView.module.css'
 
 type SettleOutcome = 'completed' | 'aborted' | 'timed-out' | 'interrupted' | 'error'
@@ -36,7 +37,10 @@ function metaDescriptorOf(block: ToolResultNode): ArtifactRunDescriptor | null {
 // 不给 allow-same-origin：工件页在不透明源里运行，碰不到宿主页面的凭据与同源接口
 const FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals allow-popups'
 
-export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescriptor, abortRun, onOpenTutor, useDisclosure}: PresentToolViewProps) {
+export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescriptor, abortRun, onOpenTutor, notes, useNotes, useDisclosure}: PresentToolViewProps) {
+    const notesDomain = useNotes(source => source.notes)
+    // 笔记抽屉：与课件并排放在同一块舞台里，左右各占一边，谁也不盖谁
+    const [notesOpen, setNotesOpen] = useState(false)
     const settled = 'kind' in block
     const outcome = settled ? settleOutcomeOf(block) : null
     const [liveDescriptor, setLiveDescriptor] = useState<ArtifactRunDescriptor | null>(null)
@@ -180,9 +184,10 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
             <div className={css.actions}>
                 {runCanRemainActive && descriptor !== null && <button type="button" className={css.miniButton} disabled={aborting} onClick={() => void abort()}>{aborting ? '处理中' : '放弃'}</button>}
                 {expanded && descriptor !== null && runCanRemainActive && <button type="button" className={css.miniButton} onClick={() => setFrameKey(key => key + 1)}>{t('present.refresh')}</button>}
-                {expanded && descriptor !== null && <button type="button" className={css.miniButton} onClick={() => setFullscreen(value => !value)}>{fullscreenActive ? t('present.exitFullscreen') : t('present.fullscreen')}</button>}
+                {expanded && descriptor !== null && runCanRemainActive && <button type="button" className={css.miniButton} data-active={notesOpen || undefined} onClick={() => { setNotesOpen(value => !value); setExpandedNow(true) }}>{t('present.notes')}</button>}
                 {descriptor !== null && <button type="button" className={css.miniButton} disabled={tuting} onClick={() => void openTutor()}>{tuting ? '打开中' : '有问题'}</button>}
-                <button type="button" className={css.miniButton} onClick={disclosure.toggle}>{expanded ? t('present.collapse') : t('present.expand')}</button>
+                {expanded && descriptor !== null && <button type="button" className={css.miniButton} onClick={() => setFullscreen(value => !value)}>{fullscreenActive ? t('present.exitFullscreen') : t('present.fullscreen')}</button>}
+                {!fullscreenActive && <button type="button" className={css.miniButton} onClick={disclosure.toggle}>{expanded ? t('present.collapse') : t('present.expand')}</button>}
             </div>
         </div>
     )
@@ -190,7 +195,12 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
     const body = (
         <>
             {tutorError !== null && <div className={css.error}>{`答疑会话没能打开：${tutorError}`}</div>}
-            {expanded && descriptor !== null && runCanRemainActive && <div className={css.frameWrap}><div className={css.urlBar}><span className={css.urlLabel}>{t('present.url')}</span><span className={css.url}>{descriptor.url}</span></div><iframe key={frameKey} className={css.frame} src={descriptor.url} title={descriptor.title} sandbox={FRAME_SANDBOX} allow="clipboard-write"/></div>}
+            {expanded && descriptor !== null && runCanRemainActive && (
+                <div className={css.stage}>
+                    <div className={css.frameWrap}><div className={css.urlBar}><span className={css.urlLabel}>{t('present.url')}</span><span className={css.url}>{descriptor.url}</span></div><iframe key={frameKey} className={css.frame} src={descriptor.url} title={descriptor.title} sandbox={FRAME_SANDBOX} allow="clipboard-write"/></div>
+                    {notesOpen && <aside className={css.notesPane}><div className={css.notesPaneHead}><span className={css.notesPaneTitle}>{t('card.notes.title')}</span><button type="button" className={css.miniButton} onClick={() => setNotesOpen(false)}>{t('present.notesClose')}</button></div><div className={css.notesPaneBody}><NotesPanel domain={notesDomain} card={notes} t={t}/></div></aside>}
+                </div>
+            )}
             {expanded && descriptor !== null && !runCanRemainActive && <div className={css.status}>本次 Run 已终结</div>}
             {expanded && descriptor === null && <div className={css.status}>{settled || fetchFailed ? t('present.unavailable') : t('present.preparing')}</div>}
         </>

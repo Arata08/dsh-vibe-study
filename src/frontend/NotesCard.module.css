@@ -1,17 +1,27 @@
 /* 仅限 Token —— 不使用具体颜色值 */
 
 /* 笔记本体不随条目数长高：上限跟视口走，内容多了在内部滚动，
-   免得笔记一多就把整个会话头撑开、把下面的内容挤没 */
+   免得笔记一多就把整个会话头撑开、把下面的内容挤没。
+   宽度按内容定：一行摆得下标题与按钮就摆一行，真摆不下才换行；
+   上限跟着视口收，左边有纲目卡与课件卡时也不把它们挤掉 */
 .card {
   display: flex;
   flex-direction: column;
-  max-height: min(340px, 52vh);
+  width: max-content;
+  max-width: min(520px, 54vw);
+  max-height: min(360px, 52vh);
   border: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
   border-radius: 12px;
   background: var(--dsw-specific-input-major);
   box-shadow: var(--dsw-shadow-lv2);
   color: var(--dsw-alias-label-primary);
   overflow: hidden;
+}
+
+/* 收起时只留一行标题，按内容宽就够了；展开后给一个下限，
+   免得只有一条短笔记时又缩回一小坨 */
+.card[data-expanded] {
+  min-width: 320px;
 }
 
 .card,
@@ -62,6 +72,7 @@
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 4px 0 8px;
 }
@@ -80,13 +91,14 @@
 
 .folderHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   padding: 4px 2px;
 }
 
 .folderName {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -96,10 +108,13 @@
   font-weight: 600;
 }
 
+/* 标题与按钮同一行：标题吃掉剩余宽度、太长用省略号收，
+   只有整排真摆不下时按钮才落到第二行 */
 .note {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 4px;
   padding: 3px 4px 3px 12px;
   border-radius: 6px;
 }
@@ -109,7 +124,7 @@
 }
 
 .noteTitle {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

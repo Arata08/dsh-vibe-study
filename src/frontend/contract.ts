@@ -110,6 +110,8 @@ export interface PresentToolViewInject {
   readonly resolveDescriptor: (cwd: string, callId: string) => Promise<ArtifactRunDescriptor | null> // 根据 cwd + callId 获取运行中展示的规范描述符
   readonly abortRun: (descriptor: ArtifactRunDescriptor) => Promise<void>
   readonly onOpenTutor: () => Promise<void> // 为本会话开一个只读答疑子会话并打开它
+  readonly notes: NotesCardInject // 全屏课件右上角也要能翻笔记，故把笔记操作一并带进来
+  readonly hooks: {readonly notes: HostObservable<NotesSourceSnapshot>} // 笔记域快照：与头部笔记卡同源，读到的是同一份
 }
 
 // present_artifact 工具视图完整 props：本视图不持有共享观看状态，故不挂 store

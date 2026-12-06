@@ -92,9 +92,74 @@
   color: var(--dsw-alias-label-primary);
 }
 
+.miniButton[data-active] {
+  border-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
 .miniButton:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* 课件与笔记抽屉并排：抽屉在右，课件占剩下的宽度，两边都能读 */
+/* 挤不下时抽屉整块换到课件下面，宁可上下排也不要两边都读不成 */
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+}
+
+.stage .frameWrap {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+/* 笔记抽屉：跟课件一样高，内部自己滚动，不让笔记把课件挤矮 */
+.notesPane {
+  display: flex;
+  flex: 0 0 340px;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-module-platform);
+  overflow: hidden;
+}
+
+.notesPaneHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+
+.notesPaneTitle {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+/* 抽屉里的笔记面板要吃掉抽屉的剩余高度与全部宽度：
+   抽屉本身就是它该占的那块地方，不必再按内容自适应 */
+.notesPaneBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 只作用于笔记主体那一块；同级的浮窗与弹窗不受牵连 */
+.notesPaneBody > [data-notes-body] {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px 10px;
 }
 
 .frameWrap {
@@ -177,10 +242,21 @@
   border-bottom: 1px solid var(--dsw-alias-border-l2);
 }
 
-.root[data-fullscreen] .frameWrap {
+.root[data-fullscreen] .stage {
   flex: 1 1 auto;
   min-height: 0;
   padding: 0 14px 14px;
+}
+
+.root[data-fullscreen] .frameWrap {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 全屏时抽屉也铺满高度，笔记多就自己滚 */
+.root[data-fullscreen] .notesPane {
+  flex: 0 0 380px;
+  min-height: 0;
 }
 
 .root[data-fullscreen] .frame {

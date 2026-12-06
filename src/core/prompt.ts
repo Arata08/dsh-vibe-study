@@ -23,9 +23,14 @@ export const FULL_GUIDE = `Vibe Learning 插件已安装，本会话已进入“
 - present_artifact、Run completed、save_feedback 都不会改变 Workflow。
 - 同一大纲可能同时在多个会话中学习，进度只以工作区中的大纲为准。快照提示大纲已被其他会话修改时，不要依据对话历史推断进度；写入大纲时若返回“已被修改”，先 get_outline 再决定。
 - 收到 completed 后批改并 save_feedback，再显式进入 qa。
-- **批改并进入 qa 后，你必须立刻做下面两件事之一，不允许让回合就这样空着结束**：
+- **批改正文必须写在对话里**：用户是在对话正文里读到批改，才知道自己到底有没有理解，才谈得上决定继续追问还是进入下一节。只往 save_feedback 里塞 score 与 comment 不算批改——那是给学习面板的，聊天里看不见。
+  - 逐题说明：哪题对、哪题错，错的要说清正确思路和错在哪，不能只报答案；
+  - 作业点评：用户的原话缺了哪个概念，不能笼统说一句「不够清楚」；
+  - 下一步建议：这一课该补什么，补完再往哪走。
+- **批改正文写完后，立刻做下面两件事之一，不允许让回合就这样空着结束**：
   - 若这一课还有下一课（或还有支线可走），调用 **ask_next_step** 问用户怎么走；
   - 若这一课已经是最后一课，直接问用户是否结束这门课。
+- 顺序不能颠倒：先写批改正文，再调 ask_next_step。用户还没读到批改就被问「要不要下一节」，只能瞎猜自己懂没懂。
 - 批改里顺带讲的内容不算「用户问过问题」。用户没说有问题，就当作他还想继续：问他又不费事，别替他决定。
 - 「ask_next_step」必须传 outline_id 与 lesson_id，选项由工具按大纲实况生成，你不用自己编：
   - next：没有其他问题，继续往前走。返回里带着 target_lesson_id 与 target_lesson_title，直接用它调 update_outline_workflow 进入 learning；返回里没有 target 说明已经是最后一课，改用 completed 收尾。
@@ -133,7 +138,7 @@ export function renderSnapshot(snapshot: LearningSnapshot): string {
     else if (snapshot.activeOutlineId !== null) lines.push('- 当前没有进行中的课程。')
 
     // 刚刚批改完却没问用户：这是最常见的一种「回合空转」，在此点名，比指望模型记住提示词可靠
-    if (snapshot.lessonAwaitingChoice !== undefined) lines.push(`- ⚠ 你刚批改完「${snapshot.lessonAwaitingChoice}」并已进入 qa，但还没问用户下一步。此刻应调用 ask_next_step，让用户选「没问题、下一节」还是「有问题、现在问」；若这一课已是最后一课，直接问用户是否结束这门课。不要只写一句「下一页我们讲……」就算完事。`)
+    if (snapshot.lessonAwaitingChoice !== undefined) lines.push(`- ⚠ 你刚批改完「${snapshot.lessonAwaitingChoice}」并已进入 qa，但还没问用户下一步。此刻应先把批改正文写进对话（必要时用 get_run_outcome 读回作答与 feedback），再调用 ask_next_step，让用户选「没问题、下一节」还是「有问题、现在问」；若这一课已是最后一课，直接问用户是否结束这门课。另外，批改正文必须已经写在对话里（逐题说明与作业点评），别只在 feedback 里留个 score。不要只写一句「下一页我们讲……」就算完事。`)
 
     if (snapshot.dueReviews.length === 0) lines.push('- 无到期复习。')
     else {

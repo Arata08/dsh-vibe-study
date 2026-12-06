@@ -1,0 +1,59 @@
+{
+  "id": "7fc96e93-5243-4c75-bb07-092ab72f0587",
+  "title": "TCP 三次握手：零基础到面试讲清楚",
+  "tree": [
+    {
+      "id": "eb79e06d-b83f-4a2a-8184-4df149f35d8f",
+      "kind": "group",
+      "title": "三次握手",
+      "description": "面向零基础、以面试能讲清楚为目标的两节精讲",
+      "children": [
+        {
+          "id": "2db5c4e2-aec4-44be-9f99-f18b10934523",
+          "kind": "lesson",
+          "title": "为什么必须握三次：从「连接」到底是什么说起",
+          "description": "建立第一性理解：SYN、ACK、序列号同步，以及两次为什么不够、四次为什么多余",
+          "children": [
+            {
+              "id": "e8d06b12-56ce-4a57-8171-9e9b972817fb",
+              "kind": "lesson",
+              "title": "SYN、ACK 到底是什么：TCP 首部标志位扫盲",
+              "description": "从报文结构出发，看清 SYN / ACK / FIN / RST 是同一个字节里的标志位，以及序号、确认号字段分别存什么",
+              "children": [
+                {
+                  "id": "cb48100e-9f48-415e-8ba4-5feb4dca3b81",
+                  "kind": "lesson",
+                  "title": "抓包实战：三个包逐帧推演",
+                  "description": "拿一段真实抓包逐帧拆解，把标志位、seq/ack 方向、四格确认清单全部串起来推一遍"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b7704512-d496-41b0-ab39-65218e028993",
+          "kind": "lesson",
+          "title": "面试高频追问速查",
+          "description": "为什么不是四次、SYN 能不能带数据、半连接队列与 SYN Flood、序列号为何随机"
+        }
+      ]
+    }
+  ],
+  "artifactBindings": {
+    "2db5c4e2-aec4-44be-9f99-f18b10934523": "353d26c575f8703b",
+    "e8d06b12-56ce-4a57-8171-9e9b972817fb": "7b3865c050859ae5",
+    "cb48100e-9f48-415e-8ba4-5feb4dca3b81": "f6fd5e482a8df526",
+    "b7704512-d496-41b0-ab39-65218e028993": "8a2142d6fc6ca3e6"
+  },
+  "workflow": {
+    "phase": "learning",
+    "currentLessonId": "b7704512-d496-41b0-ab39-65218e028993",
+    "completedLessonIds": [
+      "2db5c4e2-aec4-44be-9f99-f18b10934523",
+      "e8d06b12-56ce-4a57-8171-9e9b972817fb",
+      "cb48100e-9f48-415e-8ba4-5feb4dca3b81"
+    ]
+  },
+  "revision": 14,
+  "lastWriterSessionId": "session-6251735e-8108-429a-9c1a-6cc7c0d87292"
+}
