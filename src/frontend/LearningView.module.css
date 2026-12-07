@@ -169,6 +169,53 @@
   padding: 8px 12px 12px;
 }
 
+/* 纲目画布与笔记栏并排：画布吃掉剩下的宽度，笔记栏固定一列，
+   两边都矮不下，挤到放不下时整块换行 */
+.outlineSplit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.outlineSplit > :first-child {
+  flex: 1 1 520px;
+  min-width: 0;
+}
+
+.notesAside {
+  display: flex;
+  flex: 0 0 300px;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.notesAsideHead {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 6px 10px 6px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+
+.notesAsideTitle {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+/* 笔记面板本体铺满这一栏，不再按内容自适应 */
+.notesAside > [data-notes-body] {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px 10px;
+}
+
 /* 选中节点的详情：工件与作答记录放树下面，不挤进画布 */
 .nodeDetail {
   display: flex;

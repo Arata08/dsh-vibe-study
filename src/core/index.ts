@@ -27,7 +27,7 @@ import {isValidArtifactId, LearningFiles} from './files.ts'
 import {generateWorkspaceHashIdOf, isSafeSegment} from '../util/identifiers.ts'
 import {recordLearningDelegateToSession, recordLearningEnteredToSession, recordLearningOutlineChangeToSession, recordLearningTutorToSession, isSidechatThread} from './learning-event.ts'
 import {NotesStore} from './notes.ts'
-import {findOutlineLesson, outlineArtifactIds, outlineLessons, OutlineStore, type OutlineInput, type OutlineWriter} from './outline.ts'
+import {findOutlineLesson, finishedGroupsAwaitingQuiz, groupLessonTitles, outlineArtifactIds, outlineLessons, OutlineStore, parentGroupIdOf, type OutlineInput, type OutlineWriter} from './outline.ts'
 import {InBandPresentationRegistry} from './presentation.ts'
 import {InteractionService} from './interaction.ts'
 import {dvlLearningProjection} from './projection.ts'
@@ -565,6 +565,11 @@ export class LearningService extends Service {
         return this.afterOutlineWrite(writer, cwd, await this.outlinesFor(cwd).transition(id, phase, currentLessonId, this.writerOf(writer, cwd, id)))
     }
 
+    // 记下已经提议过小测的分组，同一个分组只提议一次
+    async markGroupsQuizzed(cwd: string, id: string, groupIds: readonly string[], writer: Agent | null): Promise<Outline> {
+        return this.afterOutlineWrite(writer, cwd, await this.outlinesFor(cwd).markGroupsQuizzed(id, groupIds, this.writerOf(writer, cwd, id)))
+    }
+
     // ---复习计划---
 
     async createReviewPlan(cwd: string, input: ReviewPlanCreationInput): Promise<PreparedReviewPlan> {
@@ -881,7 +886,12 @@ export class LearningService extends Service {
 
             const snapshotOutlines = outlines.map(outline => ({id: outline.id, title: outline.title, phase: outline.workflow.phase, dueReviewCount: dueReviewCountByOutline.get(outline.id) ?? 0}))
 
-            return {workspaceId: generateWorkspaceHashIdOf(cwd), learningDirExists: true, activeOutlineId, outlines: snapshotOutlines, currentLesson, dueReviews: visibleDueReviews, ...(lessonAwaitingChoice === undefined ? {} : {lessonAwaitingChoice})}
+            // 分组里所有课程都学完，就该提议一次小测；提议过的分组记进 quizzedGroupIds，不再重复
+            // 刚学完的那节课还停在本组时先不提醒：批改正文和 ask_next_step 正在走，别把两个选择挤在同一回合
+            const finishedGroups = active === null ? [] : finishedGroupsAwaitingQuiz(active).filter(group => lesson === null || group.id !== parentGroupIdOf(active, lesson.id))
+            const groupQuizCues = finishedGroups.map(group => ({groupId: group.id, groupTitle: group.title, lessonTitles: groupLessonTitles(group)}))
+
+            return {workspaceId: generateWorkspaceHashIdOf(cwd), learningDirExists: true, activeOutlineId, outlines: snapshotOutlines, currentLesson, dueReviews: visibleDueReviews, ...(lessonAwaitingChoice === undefined ? {} : {lessonAwaitingChoice}), ...(groupQuizCues.length === 0 ? {} : {groupQuizCues})}
         } catch (error: unknown) {
             return {workspaceId: generateWorkspaceHashIdOf(cwd), learningDirExists: true, activeOutlineId, outlines: [], currentLesson: null, dueReviews: [], problem: errorText(error)}
         }

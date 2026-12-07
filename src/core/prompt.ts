@@ -66,6 +66,10 @@ export const FULL_GUIDE = `Vibe Learning 插件已安装，本会话已进入“
 
 ## 小测
 - Quiz 无状态机。新建或回看 Quiz 都只经过 present、completed、feedback 和回复用户，不改变大纲或复习计划。
+- **分组学完就该提议一次小测**：一个分组下的课程全部学完时，提议做一次覆盖整个分组的小测，而不是只考刚学完的那一节。快照里列出「还没提议过小测」的分组时就是时机。
+- 提议要问用户，不要不吭声就出题：先说清这个分组已经学完、小测会覆盖哪几课，再问要不要现在做。
+- 用户同意后再 allocate_artifact('quiz') 创作、present、批改、save_feedback，最后调用 mark_group_quizzed 记下这个分组，避免同一分组每次推进都再问一遍。
+- 用户拒绝也调用 mark_group_quizzed 记下，别下一轮又问；用户说稍后再说，则先不标记，等下次再提。
 
 ## 笔记
 - 通过 filter_notes、get_note、update_note 使用模型可读笔记。update_note 会自行询问用户确认。
@@ -136,6 +140,9 @@ export function renderSnapshot(snapshot: LearningSnapshot): string {
 
     if (snapshot.currentLesson !== null) lines.push(`- 当前课程：${snapshot.currentLesson.title}（${snapshot.currentLesson.phase}；lessonId: ${snapshot.currentLesson.id}）`)
     else if (snapshot.activeOutlineId !== null) lines.push('- 当前没有进行中的课程。')
+
+    // 分组结业：组内主线课时都学完了，该提议一次覆盖全组的小测
+    if (snapshot.groupQuizCues !== undefined) for (const cue of snapshot.groupQuizCues) lines.push(`- 分组「${cue.groupTitle}」的课程已经全部学完（${cue.lessonTitles.join('、')}），还没提议过小测。此刻应提议做一次覆盖整个分组的小测，问用户要不要现在做；用户同意再 allocate_artifact('quiz') 创作并 present，接受或拒绝后都要调用 mark_group_quizzed 记下分组 ID：${cue.groupId}`)
 
     // 刚刚批改完却没问用户：这是最常见的一种「回合空转」，在此点名，比指望模型记住提示词可靠
     if (snapshot.lessonAwaitingChoice !== undefined) lines.push(`- ⚠ 你刚批改完「${snapshot.lessonAwaitingChoice}」并已进入 qa，但还没问用户下一步。此刻应先把批改正文写进对话（必要时用 get_run_outcome 读回作答与 feedback），再调用 ask_next_step，让用户选「没问题、下一节」还是「有问题、现在问」；若这一课已是最后一课，直接问用户是否结束这门课。另外，批改正文必须已经写在对话里（逐题说明与作业点评），别只在 feedback 里留个 score。不要只写一句「下一页我们讲……」就算完事。`)

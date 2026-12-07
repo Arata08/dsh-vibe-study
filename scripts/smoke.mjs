@@ -272,6 +272,45 @@ await check('工具：参数校验失败返回中文 error 结果而非抛出英
     assert.match(valid.artifact_id, /^[a-f0-9]{16}$/u)
 })
 
+// ---分组结业：提议小测的时机---
+
+const groupDraft = await learning.normalizeOutline(ws, {title: '分组结业', tree: [{kind: 'group', title: '基础篇', children: [{kind: 'lesson', title: '甲'}, {kind: 'lesson', title: '乙'}]}, {kind: 'lesson', title: '总结'}]}, null)
+const groupId = groupDraft.tree[0].id
+const [lessonA, lessonB] = groupDraft.tree[0].children.map(node => node.id)
+const groupSaved = await learning.saveOutline(ws, groupDraft, null)
+const snapshotOf = async () => learning.snapshotLearningWorkspaceState(ws, groupSaved.id)
+
+await check('快照：分组没学完时不该提议小测', async () => {
+    await learning.updateOutlineWorkflow(ws, groupSaved.id, 'learning', lessonA, null)
+    await learning.updateOutlineWorkflow(ws, groupSaved.id, 'qa', null, null)
+    assert.equal((await snapshotOf()).groupQuizCues, undefined)
+
+    // 甲学完、乙还没学完：分组仍未结业
+    await learning.updateOutlineWorkflow(ws, groupSaved.id, 'learning', lessonB, null)
+    await learning.updateOutlineWorkflow(ws, groupSaved.id, 'qa', null, null)
+    assert.equal((await snapshotOf()).groupQuizCues, undefined)
+})
+
+await check('快照：分组学完时提议一次小测，标记后不再重复', async () => {
+    // 乙学完、离开分组去下一课，分组至此结业
+    await learning.updateOutlineWorkflow(ws, groupSaved.id, 'learning', groupSaved.tree[1].id, null)
+
+    const snapshot = await snapshotOf()
+    assert.equal(snapshot.groupQuizCues.length, 1)
+    assert.equal(snapshot.groupQuizCues[0].groupId, groupId)
+    assert.equal(snapshot.groupQuizCues[0].groupTitle, '基础篇')
+    assert.deepEqual([...snapshot.groupQuizCues[0].lessonTitles], ['甲', '乙'])
+    assert.ok(renderSnapshot(snapshot).includes('基础篇'))
+
+    await learning.markGroupsQuizzed(ws, groupSaved.id, [groupId], null)
+    assert.equal((await snapshotOf()).groupQuizCues, undefined)
+
+    // 标记之后继续推进也不该再冒出来
+    await learning.updateOutlineWorkflow(ws, groupSaved.id, 'qa', null, null)
+    await learning.updateOutlineWorkflow(ws, groupSaved.id, 'completed', null, null)
+    assert.equal((await snapshotOf()).groupQuizCues, undefined)
+})
+
 // ---汇总---
 
 for (const [name, ok] of results) console.log(`${ok ? '✓' : '✗'} ${name}`)

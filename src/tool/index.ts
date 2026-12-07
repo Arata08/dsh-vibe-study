@@ -242,6 +242,25 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
         presentCall: args => genericCard('更新大纲 Workflow', 'other', args.outline_id)
     }))
 
+    // 记下已经提议过小测的分组：提议过一次就不再重复问，用户拒绝也算提议过
+    register(ROOT, defineTool({
+        name: 'mark_group_quizzed',
+        description: '记下一个已经提议过小测的分组，之后不再重复提议。分组下所有课程学完之后提议一次小测，无论用户接受还是拒绝，都调用本工具标记该分组；用户只是说稍后再说则不要标记。本工具只写 Workflow 的 quizzedGroupIds，不改变阶段、当前课程或已完成课程。',
+        parameters: {outline_id: {type: 'string', required: true, description: '目标大纲的原有 ID'}, group_ids: {type: 'array', required: true, description: '已经提议过小测的分组节点 ID 数组', items: {type: 'string'}}},
+        output: {schema: {oneOf: [{type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'succeeded'}, outline: FREE_OBJECT}}, ERROR_OUTCOME]}, render: (_args, value) => textBlocks(value)},
+        async execute(args: {outline_id: string; group_ids: string[]}, exec) {
+            const agent = requireAgent(exec)
+            const cwd = requireCwd(agent)
+            try {
+                const outline = await learning.markGroupsQuizzed(cwd, args.outline_id, args.group_ids, agent)
+                return {outcome: 'succeeded' as const, outline: outline as unknown as Record<string, JsonValue>}
+            } catch (error: unknown) {
+                return {outcome: 'error' as const, detail: errorText(error)}
+            }
+        },
+        presentCall: args => genericCard('标记分组小测已提议', 'other', args.group_ids.join('、'))
+    }))
+
     register(ROOT, defineTool({
         name: 'activate_outline',
         description: '切换当前会话激活的大纲，只写 session projection。',

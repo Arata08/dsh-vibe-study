@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>复习：为什么必须握三次</title>
+<style>
+  :root{
+    --bg:#eef1f7; --card:#fff; --ink:#1b2030; --dim:#5d6579; --line:#dfe4ef;
+    --blue:#2f6df6; --blue-soft:#e8f0ff;
+    --green:#159a63; --green-soft:#e3f7ee;
+    --red:#d94a3d; --red-soft:#fdeae8;
+    --amber:#b8791a; --amber-soft:#fdf3e0;
+    --purple:#7a4bd6; --purple-soft:#f0e9fd;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:16px; line-height:1.75; -webkit-font-smoothing:antialiased;
+  }
+  .app{max-width:880px;margin:0 auto;padding:20px 18px 40px;min-height:100vh;display:flex;flex-direction:column}
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .brand{font-size:13px;color:var(--dim);letter-spacing:.04em}
+  .dots{display:flex;gap:6px;flex-wrap:wrap}
+  .dot{width:9px;height:9px;padding:0;border:none;border-radius:50%;background:#c7cedd;cursor:pointer;transition:all .2s}
+  .dot.on{background:var(--blue);width:22px;border-radius:5px}
+  .stage{flex:1}
+  .slide{display:none;animation:fade .28s ease}
+  .slide.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  h1{font-size:26px;line-height:1.35;margin:0 0 10px}
+  h2{font-size:20px;line-height:1.4;margin:0 0 14px}
+  h3{font-size:16px;margin:0 0 8px}
+  p{margin:0 0 12px}
+  .lead{font-size:16px;color:var(--dim);margin-bottom:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:14px}
+  .card.tight{padding:14px 16px}
+  .card.blue{border-color:#c6d8ff;background:var(--blue-soft)}
+  .card.green{border-color:#bfe8d6;background:var(--green-soft)}
+  .card.red{border-color:#f7cfca;background:var(--red-soft)}
+  .card.amber{border-color:#f0dcb4;background:var(--amber-soft)}
+  .card.purple{border-color:#d8c8f7;background:var(--purple-soft)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:640px){.grid2{grid-template-columns:1fr}h1{font-size:22px}h2{font-size:18px}}
+  .mini{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:14px}
+  .mini b{display:block;margin-bottom:4px;font-size:15px}
+  .mini span{color:var(--dim)}
+  ul{margin:0 0 12px;padding-left:20px}
+  li{margin-bottom:7px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#eef1f7;padding:1px 6px;border-radius:5px;font-size:.92em;color:#2b3550}
+  .note{font-size:13px;color:var(--dim);border-left:3px solid var(--line);padding-left:12px;margin:14px 0}
+  .hl{background:linear-gradient(transparent 62%,#ffe9a8 62%);font-weight:600}
+
+  /* 时间线 */
+  .tl{position:relative;padding-left:26px;margin:10px 0}
+  .tl::before{content:'';position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:var(--line)}
+  .tl .node{position:relative;margin-bottom:16px}
+  .tl .node::before{
+    content:'';position:absolute;left:-23px;top:7px;width:10px;height:10px;border-radius:50%;
+    background:#fff;border:2px solid var(--line);
+  }
+  .tl .node.bad::before{border-color:var(--red);background:var(--red)}
+  .tl .node.ok::before{border-color:var(--green);background:var(--green)}
+  .tl .node b{display:block;font-size:14.5px;margin-bottom:3px}
+  .tl .node span{font-size:13.5px;color:var(--dim)}
+
+  /* 检查表 */
+  .chk{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:14px}
+  .chk .row{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);font-size:14px}
+  .chk .row:last-child{border-bottom:none}
+  .chk .row > div{padding:10px 13px}
+  .chk .row > div:first-child{border-right:1px solid var(--line);color:var(--dim)}
+  .chk .head{background:#f6f8fc;font-weight:600;font-size:13px;color:var(--dim)}
+  .chk .head > div{color:var(--dim)!important}
+  .yes{color:var(--green);font-weight:600}
+  .no{color:var(--red);font-weight:600}
+
+  /* 交互：两步 vs 三步 */
+  .tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .tab{border:1px solid var(--line);background:#fff;color:var(--dim);padding:8px 16px;border-radius:999px;font-size:14px;cursor:pointer;transition:all .2s;font-family:inherit}
+  .tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+  .q{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+  .q .stem{font-weight:600;margin-bottom:12px}
+  .opt{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:11px 14px;margin-bottom:8px;font-size:14.5px;font-family:inherit;color:var(--ink);cursor:pointer;transition:all .18s;line-height:1.6}
+  .opt:hover:not(.locked){border-color:var(--blue);background:var(--blue-soft)}
+  .opt.locked{cursor:default}
+  .opt.right{border-color:var(--green);background:var(--green-soft)}
+  .opt.wrong{border-color:var(--red);background:var(--red-soft)}
+  .opt .key{display:inline-block;width:20px;font-weight:700;color:var(--dim)}
+  .fb{font-size:13.5px;color:var(--dim);margin-top:8px;padding-left:2px;display:none}
+  .fb.show{display:block}
+  .fb.good{color:var(--green)}
+  .fb.bad{color:var(--red)}
+  textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-family:inherit;font-size:14.5px;line-height:1.7;color:var(--ink);resize:vertical;background:#fff}
+  textarea:focus{outline:none;border-color:var(--blue)}
+  .btn{border:none;background:var(--blue);color:#fff;font-family:inherit;font-size:15px;font-weight:600;padding:12px 26px;border-radius:11px;cursor:pointer;transition:all .2s}
+  .btn:hover{background:#1e57d6}
+  .btn:disabled{background:#c7cedd;cursor:not-allowed}
+  .btn.ghost{background:#fff;color:var(--dim);border:1px solid var(--line)}
+  .btn.ghost:hover:not(:disabled){color:var(--ink);border-color:var(--dim);background:#fff}
+  .nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+  .counter{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .submit-status{font-size:14px;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <div class="brand">复习 · 为什么必须握三次</div>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="stage" id="stage">
+
+    <!-- 1 -->
+    <section class="slide active" data-title="开场">
+      <h1>复习：为什么必须握三次</h1>
+      <p class="lead">这节只做两件事：把你上次答错的地方补实，然后重新考一遍。</p>
+
+      <div class="card amber">
+        <p style="margin:0"><b>上次你在这一课的失分点：</b><br>
+        ① 两次握手为什么不行 —— 你以为是「包丢了」，其实是「旧包骗人」<br>
+        ② <code>ack = x + 1</code> —— 你没抓住「SYN 占一个序号」<br>
+        ③ 作业没写出来 —— 逻辑链还没串起来</p>
+      </div>
+
+      <div class="grid2" style="margin-top:14px">
+        <div class="mini"><b>先补</b><span>两个失分点，各用一页讲透</span></div>
+        <div class="mini"><b>再考</b><span>四道题，题目换了角度</span></div>
+      </div>
+
+      <p class="note">这次做得比上次短。大约 8 分钟。</p>
+    </section>
+
+    <!-- 2 核心回顾 -->
+    <section class="slide" data-title="核心回顾">
+      <h2>先把整条链压缩成三句话</h2>
+
+      <div class="card blue">
+        <p style="margin:0;font-size:16px">
+        <b>① 连接是什么？</b>双方内存里各存一份状态，两份状态必须说的是同一件事。<br><br>
+        <b>② 为什么服务端总差一格？</b>因为它要的信息全部来自「客户端发来的东西」，而客户端最后一次发声就是第三个包。<br><br>
+        <b>③ 少了第三次会怎样？</b>服务端就没有证据，会单方面以为连接成了。</p>
+      </div>
+
+      <div class="chk">
+        <div class="row head"><div>确认项</div><div>什么时候确定</div></div>
+        <div class="row"><div>客户端：我能发 / 我能收 / 你能发 / 你能收</div><div><span class="yes">收到 ② 时全部确定</span></div></div>
+        <div class="row"><div>服务端：我能发 / 我能收 / 你能发</div><div><span class="yes">收到 ① 时确定</span></div></div>
+        <div class="row"><div>服务端：<b>你能收</b></div><div><span class="no">必须等 ③ 才确定</span></div></div>
+      </div>
+
+      <p>看这张表：<span class="hl">服务端唯一缺的那一格，只能靠第三个包补</span>。这就是「必须三次」的全部理由。</p>
+
+      <p class="note">如果你能自己把这张表默写出来，这一课就稳了。</p>
+    </section>
+
+    <!-- 3 补失分点一 -->
+    <section class="slide" data-title="补：旧 SYN">
+      <h2>补第一个洞：两次握手为什么会被「旧包」骗</h2>
+      <p>你上次选了「SYN 丢了」。丢包不是问题 —— TCP 有重传，两次三次都一样重传。真正的洞在别处。</p>
+
+      <div class="tabs">
+        <button class="tab on" data-mode="two">两次握手</button>
+        <button class="tab" data-mode="three">三次握手</button>
+      </div>
+
+      <div class="card">
+        <div class="tl" id="tl-two">
+          <div class="node bad"><b>一个滞留很久的旧 SYN 到达服务端</b><span>客户端早就放弃这个连接了，甚至已经用完重连过一轮</span></div>
+          <div class="node bad"><b>服务端回 SYN+ACK，然后直接进入 ESTABLISHED</b><span>两次握手下，发出 SYN+ACK 就算连接成立，分配缓冲区</span></div>
+          <div class="node bad"><b>客户端收到莫名其妙的 SYN+ACK</b><span>它没发过这个连接，回 RST 或者干脆无视</span></div>
+          <div class="node bad"><b>结果：服务端抱着一个假连接白占资源</b><span>直到超时才释放。客户端从头到尾没承认过这个连接</span></div>
+        </div>
+
+        <div class="tl" id="tl-three" style="display:none">
+          <div class="node ok"><b>旧 SYN 到达服务端</b><span>同样是那个滞留的包</span></div>
+          <div class="node ok"><b>服务端回 SYN+ACK，但只进入 SYN_RCVD</b><span>这是半连接，占的资源很轻，而且必须等第三个包</span></div>
+          <div class="node ok"><b>客户端回 RST，或者根本不回</b><span>因为客户端没发过这个连接</span></div>
+          <div class="node ok"><b>结果：连接从未成立</b><span>收到 RST 立刻释放；就算没收到，半连接也会超时被清掉</span></div>
+        </div>
+      </div>
+
+      <div class="card amber">
+        <p style="margin:0"><b>判断准则（记住这一句）：</b><br>
+        少了这个包，会不会让某一方「<span class="hl">单方面以为连接成了</span>」？<br>
+        会 → 这个包不能少。两次握手的毛病正是服务端会单方面以为成了。</p>
+      </div>
+    </section>
+
+    <!-- 4 补失分点二 -->
+    <section class="slide" data-title="补：ack=x+1">
+      <h2>补第二个洞：为什么是 <code>ack = x + 1</code></h2>
+
+      <div class="card purple">
+        <p style="margin:0;font-size:16px">确认号的含义只有一句：<b>「下一个我期待收到的序号」</b>。<br>
+        收到 <code>x</code>，说明 <code>x</code> 及之前全都到齐了，所以我期待 <code>x + 1</code>。</p>
+      </div>
+
+      <div class="card">
+        <h3>那为什么 <code>x</code> 会被「占掉」？</h3>
+        <p style="margin:0">因为 <b>SYN 这个包本身消耗一个序号</b>，哪怕它一个字节的数据都没带。</p>
+        <p class="note" style="margin-bottom:0">为什么非要占？因为 TCP 的确认机制只认序号。要让一个 SYN 能被确认，它就必须有一个能被 ack 的编号。</p>
+      </div>
+
+      <div class="card green">
+        <h3>把三个包的序号走一遍</h3>
+        <p style="margin:0;font-family:ui-monospace,monospace;font-size:13.5px;line-height:2">
+        ① 客户端：<code>SYN, seq=1000</code> → 用掉 1000，下一个是 1001<br>
+        ② 服务端：<code>SYN, ACK, seq=5000, ack=1001</code> → 确认 1000，期待 1001<br>
+        ③ 客户端：<code>ACK, seq=1001, ack=5001</code> → 确认 5000，期待 5001</p>
+      </div>
+
+      <p class="note">看第 ③ 步的 <code>seq=1001</code>：不是 1000，因为 SYN 已经把 1000 用掉了。这两个细节互相印证。</p>
+    </section>
+
+    <!-- 5 自测 -->
+    <section class="slide" data-title="自测">
+      <h2>换角度再考一遍</h2>
+      <p class="lead">题目和上次不一样，但考的是同一批知识点。</p>
+
+      <div class="q" data-q="q1" data-correct="C"
+           data-prompt="两次握手下，服务端什么时候认为连接已经建立？"
+           data-explain="两次握手下服务端发出 SYN+ACK 就认为连接成立，这正是漏洞所在：它没有任何证据表明客户端收到了这个包。">
+        <div class="stem">1. 两次握手下，服务端什么时候认为连接已经建立？</div>
+        <button class="opt" data-key="A"><span class="key">A</span>收到客户端的 SYN 之后</button>
+        <button class="opt" data-key="B"><span class="key">B</span>收到客户端的 ACK 之后</button>
+        <button class="opt" data-key="C"><span class="key">C</span>发出 SYN+ACK 之后，不需要任何回应</button>
+        <button class="opt" data-key="D"><span class="key">D</span>永远不认为建立，必须等三次</button>
+        <div class="fb"></div>
+      </div>
+
+      <div class="q" data-q="q2" data-correct="B"
+           data-prompt="客户端 SYN 的 seq=0，服务端回的 ack 应该是多少？"
+           data-explain="收到 seq=0，说明 0 这个序号被用掉了，下一个期待 1，所以 ack=1。这是序号语义的直接应用，和具体数字无关。">
+        <div class="stem">2. 客户端 SYN 的 <code>seq=0</code>，服务端回的 <code>ack</code> 应该是多少？</div>
+        <button class="opt" data-key="A"><span class="key">A</span>0</button>
+        <button class="opt" data-key="B"><span class="key">B</span>1</button>
+        <button class="opt" data-key="C"><span class="key">C</span>无法确定，取决于数据长度</button>
+        <button class="opt" data-key="D"><span class="key">D</span>0 是非法序号，无法建立连接</button>
+        <div class="fb"></div>
+      </div>
+
+      <div class="q" data-q="q3" data-correct="D"
+           data-prompt="服务端在什么状态下仍然不知道「客户端能收」？"
+           data-explain="服务端发出 SYN+ACK 后进入 SYN_RCVD，此时它知道客户端能发（收到 SYN）、自己能收、自己能发，但不知道客户端能否收到自己的包，必须等第三个 ACK。">
+        <div class="stem">3. 服务端在什么状态下仍然不知道「客户端能收」？</div>
+        <button class="opt" data-key="A"><span class="key">A</span>LISTEN</button>
+        <button class="opt" data-key="B"><span class="key">B</span>ESTABLISHED</button>
+        <button class="opt" data-key="C"><span class="key">C</span>CLOSED</button>
+        <button class="opt" data-key="D"><span class="key">D</span>SYN_RCVD</button>
+        <div class="fb"></div>
+      </div>
+
+      <div class="q" data-q="q4" data-correct="A"
+           data-prompt="把四次握手合并成三次，能省掉一个包的根本原因是什么？"
+           data-explain="中间那个 ACK 是纯控制报文，不需要等服务端准备任何东西，可以立刻发出，因此能和紧随其后的 SYN 合并进同一个包。这是结构上允许，不是理论必须。">
+        <div class="stem">4. 把四次握手合并成三次，能省掉一个包的根本原因是什么？</div>
+        <button class="opt" data-key="A"><span class="key">A</span>那个 ACK 没有数据要等，可以和 SYN 塞进同一个包</button>
+        <button class="opt" data-key="B"><span class="key">B</span>因为 ACK 不重要，丢了也没关系</button>
+        <button class="opt" data-key="C"><span class="key">C</span>因为四次握手的第四个包在协议里被废除了</button>
+        <button class="opt" data-key="D"><span class="key">D</span>因为双方可以同时发送，天然只需要三个包</button>
+        <div class="fb"></div>
+      </div>
+    </section>
+
+    <!-- 6 提交 -->
+    <section class="slide" data-title="提交">
+      <h2>最后一道：把它讲出来</h2>
+      <p>选择题考的是点，这道题考的是链。上次你写的是「不太清楚」，这次试试看能写多少。</p>
+
+      <div class="card">
+        <h3>请回答</h3>
+        <p style="margin-bottom:10px">用两三句话说明：<b>为什么两次握手不行？</b>不用面面俱到，只要说清「服务端缺了什么、后果是什么」。</p>
+        <textarea id="essay" placeholder="提示：先想服务端在两次握手下什么时候认为连接成立，再想它凭什么这么认为……"></textarea>
+      </div>
+
+      <p><button class="btn" id="submit">提交复习作答</button></p>
+      <div class="submit-status" id="status"></div>
+    </section>
+
+  </div>
+
+  <div class="nav">
+    <button class="btn ghost" id="prev">上一页</button>
+    <span class="counter" id="counter"></span>
+    <button class="btn" id="next">下一页</button>
+  </div>
+</div>
+
+<script>
+const slides = Array.from(document.querySelectorAll('.slide'))
+const dotsBox = document.getElementById('dots')
+const counter = document.getElementById('counter')
+const prevBtn = document.getElementById('prev')
+const nextBtn = document.getElementById('next')
+let index = 0
+
+function render() {
+  slides.forEach((s, i) => s.classList.toggle('active', i === index))
+  Array.from(dotsBox.children).forEach((d, i) => d.classList.toggle('on', i === index))
+  counter.textContent = (index + 1) + ' / ' + slides.length
+  prevBtn.disabled = index === 0
+  nextBtn.disabled = index === slides.length - 1
+  window.scrollTo(0, 0)
+}
+
+slides.forEach((s) => {
+  const d = document.createElement('button')
+  d.className = 'dot'
+  d.setAttribute('aria-label', s.dataset.title || '')
+  d.addEventListener('click', () => { index = slides.indexOf(s); render() })
+  dotsBox.appendChild(d)
+})
+
+prevBtn.addEventListener('click', () => { if (index > 0) { index = index - 1; render() } })
+nextBtn.addEventListener('click', () => { if (index < slides.length - 1) { index = index + 1; render() } })
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' && index < slides.length - 1) { index = index + 1; render() }
+  else if (e.key === 'ArrowLeft' && index > 0) { index = index - 1; render() }
+})
+
+render()
+
+/* 两次 / 三次切换 */
+const tabs = Array.from(document.querySelectorAll('.tab'))
+const tlTwo = document.getElementById('tl-two')
+const tlThree = document.getElementById('tl-three')
+
+tabs.forEach((t) => {
+  t.addEventListener('click', () => {
+    tabs.forEach((x) => x.classList.toggle('on', x === t))
+    const two = t.dataset.mode === 'two'
+    tlTwo.style.display = two ? 'block' : 'none'
+    tlThree.style.display = two ? 'none' : 'block'
+  })
+})
+
+/* 选择题 */
+const answers = {}
+const qs = Array.from(document.querySelectorAll('.q'))
+
+qs.forEach((q) => {
+  const id = q.dataset.q
+  const correct = q.dataset.correct
+  const fb = q.querySelector('.fb')
+  const opts = Array.from(q.querySelectorAll('.opt'))
+
+  opts.forEach((opt) => {
+    opt.addEventListener('click', () => {
+      if (answers[id]) return
+      const pick = opt.dataset.key
+      answers[id] = { 题号: id, 题干: q.dataset.prompt, 作答: pick, 作答内容: opt.textContent.trim(), 正确答案: correct, 是否正确: pick === correct }
+      opts.forEach((o) => {
+        o.classList.add('locked')
+        if (o.dataset.key === correct) o.classList.add('right')
+      })
+      if (pick !== correct) opt.classList.add('wrong')
+      const ok = pick === correct
+      fb.textContent = (ok ? '✓ 对。' : '✗ 再想想。') + q.dataset.explain
+      fb.classList.add('show', ok ? 'good' : 'bad')
+    })
+  })
+})
+
+/* 提交 */
+const submitBtn = document.getElementById('submit')
+const statusBox = document.getElementById('status')
+let submitted = false
+
+submitBtn.addEventListener('click', () => {
+  if (submitted) return
+  const essay = document.getElementById('essay').value.trim()
+  const answered = Object.values(answers)
+
+  if (answered.length < qs.length) {
+    statusBox.textContent = '还有 ' + (qs.length - answered.length) + ' 道选择题没作答，回上一页点一下。'
+    statusBox.style.color = '#d94a3d'
+    return
+  }
+
+  if (!essay) {
+    statusBox.textContent = '最后那道题还空着，试着写两句。'
+    statusBox.style.color = '#d94a3d'
+    return
+  }
+
+  const payload = {
+    类型: '复习',
+    复习对象: '为什么必须握三次',
+    选择题: answered,
+    选择题正确数: answered.filter((a) => a.是否正确).length,
+    选择题总数: answered.length,
+    作业题: {
+      题目: '为什么两次握手不行？说清服务端缺了什么、后果是什么',
+      作答原文: essay,
+      字数: essay.length
+    }
+  }
+
+  if (window.DVL && typeof window.DVL.submit === 'function') {
+    window.DVL.submit(payload)
+    submitted = true
+    submitBtn.disabled = true
+    submitBtn.textContent = '已提交'
+    statusBox.textContent = '提交完成，等我看完给你反馈。'
+    statusBox.style.color = '#159a63'
+  } else {
+    statusBox.textContent = '当前是只读预览，没有提交通道。'
+    statusBox.style.color = '#b8791a'
+  }
+})
+</script>
+</body>
+</html>

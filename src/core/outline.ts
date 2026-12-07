@@ -41,7 +41,9 @@ async function withOutlineLock<T>(file: string, task: () => Promise<T>): Promise
 
 // 早期文件没有修订字段，读取时补默认值
 function withRevision(outline: Outline): Outline {
-    return {...outline, revision: typeof outline.revision === 'number' ? outline.revision : 0, lastWriterSessionId: outline.lastWriterSessionId ?? null}
+    const workflow: OutlineWorkflow = {...outline.workflow, quizzedGroupIds: outline.workflow.quizzedGroupIds ?? []}
+
+    return {...outline, workflow, revision: typeof outline.revision === 'number' ? outline.revision : 0, lastWriterSessionId: outline.lastWriterSessionId ?? null}
 }
 
 function visitNodes(nodes: readonly OutlineNode[], visit: (node: OutlineNode) => void): void {
@@ -140,6 +142,45 @@ export function lessonExits(outline: Outline, lessonId: string): LessonExits | n
     return {onBranch: false, next, branches, backToMain: null}
 }
 
+// 分组结业：只看组内直接挂的主线课时，全部学完才算
+// 支线是用户自己岔出去的加餐，不该因为没学支线就让分组永远结不了业
+function groupFinished(node: OutlineNode, completedLessonIds: readonly string[]): boolean {
+    if (node.kind !== 'group') return false
+
+    const trunk = node.children.filter(child => child.kind === 'lesson')
+
+    return trunk.length > 0 && trunk.every(child => completedLessonIds.includes(child.id))
+}
+
+// 某节课所在的直接父分组，主线课时才谈得上「组内学完」；支线课时返回 null
+export function parentGroupIdOf(outline: Outline, lessonId: string): string | null {
+    let found: string | null = null
+    const walk = (nodes: readonly OutlineNode[], groupId: string | null): void => {
+        for (const node of nodes) {
+            if (node.kind === 'group') walk(node.children, node.id)
+            else if (node.id === lessonId) found = groupId
+            else if (node.children !== undefined) walk(node.children, null)
+        }
+    }
+
+    walk(outline.tree, null)
+
+    return found
+}
+
+// 分组内的主线课时标题，用于在对话里点名这个小测覆盖了哪几课
+export function groupLessonTitles(node: OutlineNode): string[] {
+    return node.kind === 'group' ? node.children.filter(child => child.kind === 'lesson').map(child => child.title) : []
+}
+
+// 刚结业、还没提议过小测的分组
+export function finishedGroupsAwaitingQuiz(outline: Outline): OutlineNode[] {
+    const finished: OutlineNode[] = []
+    visitNodes(outline.tree, node => { if (groupFinished(node, outline.workflow.completedLessonIds) && !outline.workflow.quizzedGroupIds.includes(node.id)) finished.push(node) })
+
+    return finished
+}
+
 export function confirmOutline(outline: Outline): void {
     if (!isSafeSegment(outline.id)) throw new Error('纲目 ID 无效')
     if (outline.title.trim().length === 0) throw new Error('纲目标题不能为空')
@@ -168,6 +209,10 @@ export function confirmOutline(outline: Outline): void {
     if ((workflow.phase === 'learning' || workflow.phase === 'qa') && (workflow.currentLessonId === null || !ids.has(workflow.currentLessonId))) throw new Error('进行中的 Workflow 必须指向存在的课程')
     if ((workflow.phase === 'not-started' || workflow.phase === 'completed') && workflow.currentLessonId !== null) throw new Error('未开始或已完成的 Workflow 不得保留当前课程')
     for (const lessonId of workflow.completedLessonIds) if (!ids.has(lessonId)) throw new Error(`Workflow 引用了不存在的已完成课程：${lessonId}`)
+    // 早期大纲没有 quizzedGroupIds，缺省当作空数组
+    const quizzedGroupIds = workflow.quizzedGroupIds ?? []
+    if (!Array.isArray(quizzedGroupIds)) throw new Error('Workflow 的 quizzedGroupIds 必须是数组')
+    for (const groupId of quizzedGroupIds) if (!ids.has(groupId)) throw new Error(`Workflow 引用了不存在的分组：${groupId}`)
 }
 
 function normalizeNode(node: OutlineNode): OutlineNode {
@@ -208,7 +253,7 @@ export class OutlineStore {
         const previous = outlineId === null ? null : await this.read(outlineId)
 
         if (outlineId !== null && previous === null) throw new Error(`纲目不存在：${outlineId}`)
-        const outline: Outline = {id: outlineId ?? randomUUID(), title: input.title.trim(), tree: input.tree.map(normalizeNode), artifactBindings: previous?.artifactBindings ?? {}, workflow: previous?.workflow ?? {phase: 'not-started', currentLessonId: null, completedLessonIds: []}, revision: previous?.revision ?? 0, lastWriterSessionId: previous?.lastWriterSessionId ?? null}
+        const outline: Outline = {id: outlineId ?? randomUUID(), title: input.title.trim(), tree: input.tree.map(normalizeNode), artifactBindings: previous?.artifactBindings ?? {}, workflow: previous?.workflow ?? {phase: 'not-started', currentLessonId: null, completedLessonIds: [], quizzedGroupIds: []}, revision: previous?.revision ?? 0, lastWriterSessionId: previous?.lastWriterSessionId ?? null}
 
         confirmOutline(outline)
 
@@ -258,6 +303,21 @@ export class OutlineStore {
         return this.mutate(id, writer, current => this.nextWorkflow(current as Outline, phase, currentLessonId))
     }
 
+    // 记下已经提议过小测的分组，避免同一个分组每次推进都再问一遍
+    async markGroupsQuizzed(id: string, groupIds: readonly string[], writer: OutlineWriter): Promise<Outline> {
+        return this.mutate(id, writer, current => {
+            const outline = current as Outline
+            const groups = new Set<string>()
+            visitNodes(outline.tree, node => { if (node.kind === 'group') groups.add(node.id) })
+            for (const groupId of groupIds) if (!groups.has(groupId)) throw new Error(`分组不存在：${groupId}`)
+
+            const quizzed = new Set(outline.workflow.quizzedGroupIds)
+            for (const groupId of groupIds) quizzed.add(groupId)
+
+            return {...outline, workflow: {...outline.workflow, quizzedGroupIds: [...quizzed]}}
+        })
+    }
+
     private nextWorkflow(outline: Outline, phase: OutlinePhase, currentLessonId: string | null): Outline {
         const current = outline.workflow
         const completed = new Set(current.completedLessonIds)
@@ -275,7 +335,7 @@ export class OutlineStore {
             currentLessonId = null
         } else if (current.phase !== 'not-started') throw new Error('只能在初始状态保持 not-started')
 
-        const workflow: OutlineWorkflow = {phase, currentLessonId, completedLessonIds: [...completed]}
+        const workflow: OutlineWorkflow = {phase, currentLessonId, completedLessonIds: [...completed], quizzedGroupIds: current.quizzedGroupIds}
         return {...outline, workflow}
     }
 

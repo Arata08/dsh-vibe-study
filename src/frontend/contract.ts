@@ -58,7 +58,7 @@ export interface NotesSourceSnapshot {
 export interface LearningViewInject {
   readonly api: LearningApi
   readonly notes: NotesActions
-  readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>} // hooks 通道必须使用内联字面量以满足 InjectFace 模式匹配
+  readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>, readonly notes: HostObservable<NotesSourceSnapshot>} // hooks 通道必须使用内联字面量以满足 InjectFace 模式匹配
 }
 
 // 大纲树画布的界面文案：由持有 locale 的父组件算好再传入，画布自己不碰 i18n
@@ -92,6 +92,14 @@ export type OutlineCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> 
 
 // 课件提醒卡片完整 props：与纲目卡同区、同样只读学习域快照
 export type ArtifactPresentationCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvlViewStore> & InjectFace<{readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
+
+// 到期复习提醒卡：与课件提醒卡同区，同样只读学习域快照，另需一份能投递复习的 API
+export interface ReviewDueCardInject {
+  readonly api: LearningApi
+}
+
+// 到期复习提醒卡完整 props
+export type ReviewDueCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & InjectFace<{readonly card: ReviewDueCardInject, readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
 
 // 笔记浮动卡片注入接口
 export interface NotesCardInject {

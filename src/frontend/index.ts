@@ -10,18 +10,19 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client' // 仅用于�
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client' // 仅用于合并 ctx.slots 的 Context 类型
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client' // 仅用于合并 conversation.view、header utilities 等 SlotMap 类型
 import {abortRun, buildNotesActions, createDirectRun, deleteLearningEntity, fetchLearningData, fetchLearningWorkspace, fetchNotes, inbandPresentExisting, lastSideChatThread, markTutorSession, openDataChangeStream, openInteractionStream, rememberSideChatThread, respondToInteraction, resolveDescriptor, runUrl, startDueReview, startSideChat} from './api.ts'
-import type {LearningApi, LearningViewInject, NotesActions, NotesCardInject, PresentToolViewInject} from './contract.ts'
+import type {LearningApi, LearningViewInject, NotesActions, NotesCardInject, PresentToolViewInject, ReviewDueCardInject} from './contract.ts'
 import {LearningView} from './LearningView.tsx'
 import {ArtifactPresentationCard} from './ArtifactPresentationCard.tsx'
 import {en, NS, zh} from './locales.ts'
 import {NotesCard} from './NotesCard.tsx'
 import {OutlineCard} from './OutlineCard.tsx'
+import {ReviewDueCard} from './ReviewDueCard.tsx'
 import {InBandPresentArtifactView} from './InBandPresentArtifactView.tsx'
 import {InteractionDialog} from './InteractionDialog.tsx'
 import {createDvlViewStore, idleLearningDomain, idleNotesDomain, idleWorkspaceDomain} from './stores.ts'
 import type {ArtifactCategory} from '../shared/artifacts.ts'
 import type {DataChangeDto, InbandPresentResult} from '../shared/api.ts'
-import {CORDIS_EFFECT_DATA_CHANGE_SUBSCRIBER, CORDIS_EFFECT_DICTIONARIES, CORDIS_EFFECT_LEARNING_DATA_CONTROLLER, CORDIS_EFFECT_LEARNING_VIEW_TAB, CORDIS_EFFECT_LIFECYCLE_CONTROLLER, CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL, CORDIS_SLOT_INPUT_DOCK, CORDIS_SLOT_TOOL_CALL_TOOLVIEW, DVL_INTERACTION_DIALOG_ID, LEARNING_NOTES_CARD_ID, LEARNING_OUTLINE_CARD_ID, LEARNING_PRESENT_CARD_ID, LEARNING_VIEW_ID} from '../shared/constants.ts'
+import {CORDIS_EFFECT_DATA_CHANGE_SUBSCRIBER, CORDIS_EFFECT_DICTIONARIES, CORDIS_EFFECT_LEARNING_DATA_CONTROLLER, CORDIS_EFFECT_LEARNING_VIEW_TAB, CORDIS_EFFECT_LIFECYCLE_CONTROLLER, CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL, CORDIS_SLOT_INPUT_DOCK, CORDIS_SLOT_TOOL_CALL_TOOLVIEW, DVL_INTERACTION_DIALOG_ID, LEARNING_NOTES_CARD_ID, LEARNING_OUTLINE_CARD_ID, LEARNING_PRESENT_CARD_ID, LEARNING_REVIEW_DUE_CARD_ID, LEARNING_VIEW_ID} from '../shared/constants.ts'
 import type {LearningSourceState, NotesSourceState, WorkspaceSourceState} from './state.ts'
 
 // 必需服务，目标 slot 由 ui-conversation 声明，因此 apply 会通过 slots.inject 等待它们
@@ -218,9 +219,11 @@ export function apply(ctx: ClientContext): void {
 
         // 目标为空表示新会话：先在同一 Dsh 工作区建会话并打开它（打开即令其上线），再投递意图
         const deliverTo = async (targetSessionId: string, deliver: (target: string, freshSession: boolean) => Promise<InbandPresentResult>): Promise<InbandPresentResult> => {
-            // 投给别的已有会话时，顺带切过去让用户看到模型接手
+            // 投给已有会话时一律切过去：目标若是别的会话，用户得看到模型接手；
+            // 若是当前会话，人此刻多半正停在学习页，也要把主区域拉回对话，
+            // 否则课件呈现出去了、批改也写出来了，用户却还盯着纲目树看不见
             if (targetSessionId !== '') {
-                if (targetSessionId !== String(sessionId)) ctx.uiWorkspace.openSession(targetSessionId as SessionId)
+                ctx.uiWorkspace.openSession(targetSessionId as SessionId)
                 return deliver(targetSessionId, false)
             }
 
@@ -336,7 +339,7 @@ export function apply(ctx: ClientContext): void {
         name: CORDIS_SLOT_CONVERSATION_VIEW, id: LEARNING_VIEW_ID, order: 20, locale: NS, label: () => t('view.label'), store,
         inject: (sessionId, _): LearningViewInject => {
             if (mainSelection === null) queueMicrotask(() => reportSession(sessionId))
-            return {api: makeApi(sessionId), notes: makeNotes(), hooks: {learning: learningSource}}
+            return {api: makeApi(sessionId), notes: makeNotes(), hooks: {learning: learningSource, notes: notesSource}}
         },
     }, LearningView))
 
@@ -385,6 +388,12 @@ export function apply(ctx: ClientContext): void {
             return {hooks: {learning: learningSource}}
         },
     }, ArtifactPresentationCard))
+
+    // 有复习计划到期时在会话头部提醒：点一下就投递这次复习，与学习面板的「开始复习」同一条路
+    ctx.slots.inject(CORDIS_SLOT_FOR_MY_EX_PANEL, () => ctx.slots.register({
+        name: CORDIS_SLOT_FOR_MY_EX_PANEL, id: LEARNING_REVIEW_DUE_CARD_ID, order: 20, locale: NS,
+        inject: (sessionId: SessionId): { card: ReviewDueCardInject, hooks: { learning: SnapshotStore<LearningSourceState> } } => ({card: {api: makeApi(sessionId)}, hooks: {learning: learningSource}}),
+    }, ReviewDueCard))
 
     ctx.slots.inject(CORDIS_SLOT_FOR_MY_EX_PANEL, () => ctx.slots.register({
         name: CORDIS_SLOT_FOR_MY_EX_PANEL, id: LEARNING_NOTES_CARD_ID, order: 40, locale: NS, store,

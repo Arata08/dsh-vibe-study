@@ -8,6 +8,7 @@ export interface OutlineWorkflow {
   readonly phase: OutlinePhase
   readonly currentLessonId: string | null
   readonly completedLessonIds: readonly string[]
+  readonly quizzedGroupIds: readonly string[] // 已结业并提议过小测的分组，每个分组只提议一次
 }
 
 export interface OutlineGroupNode {

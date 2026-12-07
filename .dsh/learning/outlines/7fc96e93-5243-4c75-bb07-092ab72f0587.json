@@ -46,14 +46,15 @@
     "b7704512-d496-41b0-ab39-65218e028993": "8a2142d6fc6ca3e6"
   },
   "workflow": {
-    "phase": "learning",
-    "currentLessonId": "b7704512-d496-41b0-ab39-65218e028993",
+    "phase": "completed",
+    "currentLessonId": null,
     "completedLessonIds": [
       "2db5c4e2-aec4-44be-9f99-f18b10934523",
       "e8d06b12-56ce-4a57-8171-9e9b972817fb",
-      "cb48100e-9f48-415e-8ba4-5feb4dca3b81"
+      "cb48100e-9f48-415e-8ba4-5feb4dca3b81",
+      "b7704512-d496-41b0-ab39-65218e028993"
     ]
   },
-  "revision": 14,
+  "revision": 16,
   "lastWriterSessionId": "session-6251735e-8108-429a-9c1a-6cc7c0d87292"
 }

@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>面试高频追问速查 · 第 2 课</title>
+<style>
+  :root{
+    --bg:#eef1f7; --card:#fff; --ink:#1b2030; --dim:#5d6579; --line:#dfe4ef;
+    --blue:#2f6df6; --blue-soft:#e8f0ff;
+    --green:#159a63; --green-soft:#e3f7ee;
+    --red:#d94a3d; --red-soft:#fdeae8;
+    --amber:#b8791a; --amber-soft:#fdf3e0;
+    --purple:#7a4bd6; --purple-soft:#f0e9fd;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:16px; line-height:1.75; -webkit-font-smoothing:antialiased;
+  }
+  .app{max-width:900px;margin:0 auto;padding:20px 18px 40px;min-height:100vh;display:flex;flex-direction:column}
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .brand{font-size:13px;color:var(--dim);letter-spacing:.04em}
+  .dots{display:flex;gap:6px;flex-wrap:wrap}
+  .dot{width:9px;height:9px;padding:0;border:none;border-radius:50%;background:#c7cedd;cursor:pointer;transition:all .2s}
+  .dot.on{background:var(--blue);width:22px;border-radius:5px}
+  .stage{flex:1}
+  .slide{display:none;animation:fade .28s ease}
+  .slide.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  h1{font-size:28px;line-height:1.35;margin:0 0 10px}
+  h2{font-size:21px;line-height:1.4;margin:0 0 14px}
+  h3{font-size:16px;margin:0 0 8px}
+  p{margin:0 0 12px}
+  .lead{font-size:17px;color:var(--dim);margin-bottom:22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:14px}
+  .card.tight{padding:14px 16px}
+  .card.blue{border-color:#c6d8ff;background:var(--blue-soft)}
+  .card.green{border-color:#bfe8d6;background:var(--green-soft)}
+  .card.red{border-color:#f7cfca;background:var(--red-soft)}
+  .card.amber{border-color:#f0dcb4;background:var(--amber-soft)}
+  .card.purple{border-color:#d8c8f7;background:var(--purple-soft)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}h1{font-size:23px}h2{font-size:18px}}
+  .mini{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:14px}
+  .mini b{display:block;margin-bottom:4px;font-size:15px}
+  .mini span{color:var(--dim)}
+  ul{margin:0 0 12px;padding-left:20px}
+  li{margin-bottom:7px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#eef1f7;padding:1px 6px;border-radius:5px;font-size:.92em;color:#2b3550}
+  .num{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:13px;font-weight:600;margin-right:8px;flex:none}
+
+  /* 问答折叠 */
+  .qa{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden;background:#fff}
+  .qa .qhead{
+    display:flex;align-items:flex-start;gap:10px;padding:13px 16px;cursor:pointer;
+    font-weight:600;font-size:15px;line-height:1.6;transition:background .2s;
+  }
+  .qa .qhead:hover{background:#fafbfe}
+  .qa .qhead .tog{margin-left:auto;color:var(--dim);font-size:13px;flex:none;transition:transform .2s}
+  .qa.open .qhead .tog{transform:rotate(180deg)}
+  .qa .qbody{display:none;padding:0 16px 15px;font-size:14px;color:var(--ink);border-top:1px dashed var(--line);padding-top:13px}
+  .qa.open .qbody{display:block}
+  .qa .qbody p:last-child{margin-bottom:0}
+  .qtag{
+    font-size:11px;font-weight:600;padding:2px 8px;border-radius:5px;flex:none;
+    background:var(--blue-soft);color:var(--blue);margin-top:2px;
+  }
+  .qtag.hot{background:var(--red-soft);color:var(--red)}
+  .qtag.mid{background:var(--amber-soft);color:var(--amber)}
+
+  /* 队列演示 */
+  .queue{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0;min-height:36px}
+  .slot{
+    width:34px;height:34px;border-radius:8px;border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-family:ui-monospace,monospace;color:#b9c0d0;background:#fafbfe;transition:all .25s;
+  }
+  .slot.half{background:var(--amber-soft);border-color:#f0dcb4;color:var(--amber)}
+  .slot.full{background:var(--red-soft);border-color:#f7cfca;color:var(--red)}
+  .slot.dead{background:#f2f4f8;border-color:var(--line);color:#c7cedd;text-decoration:line-through}
+
+  .meter{height:8px;border-radius:4px;background:#eef1f7;overflow:hidden;margin:8px 0}
+  .meter i{display:block;height:100%;background:var(--green);transition:width .4s,background .4s;width:0}
+
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .btn{border:none;background:var(--blue);color:#fff;font-family:inherit;font-size:15px;font-weight:600;padding:12px 26px;border-radius:11px;cursor:pointer;transition:all .2s}
+  .btn:hover{background:#1e57d6}
+  .btn:disabled{background:#c7cedd;cursor:not-allowed}
+  .btn.ghost{background:#fff;color:var(--dim);border:1px solid var(--line)}
+  .btn.ghost:hover:not(:disabled){color:var(--ink);border-color:var(--dim);background:#fff}
+  .btn.sm{font-size:13.5px;padding:9px 16px;border-radius:9px}
+
+  table.tb{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.tb th,table.tb td{border:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+  table.tb th{background:#f6f8fc;font-weight:600;font-size:12.5px;color:var(--dim)}
+  table.tb td:first-child{font-family:ui-monospace,monospace;font-weight:700;white-space:nowrap}
+
+  .q{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+  .q .stem{font-weight:600;margin-bottom:12px}
+  .opt{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:11px 14px;margin-bottom:8px;font-size:14.5px;font-family:inherit;color:var(--ink);cursor:pointer;transition:all .18s;line-height:1.6}
+  .opt:hover:not(.locked){border-color:var(--blue);background:var(--blue-soft)}
+  .opt.locked{cursor:default}
+  .opt.right{border-color:var(--green);background:var(--green-soft)}
+  .opt.wrong{border-color:var(--red);background:var(--red-soft)}
+  .opt .key{display:inline-block;width:20px;font-weight:700;color:var(--dim)}
+  .fb{font-size:13.5px;color:var(--dim);margin-top:8px;padding-left:2px;display:none}
+  .fb.show{display:block}
+  .fb.good{color:var(--green)}
+  .fb.bad{color:var(--red)}
+  textarea{width:100%;min-height:140px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-family:inherit;font-size:14.5px;line-height:1.7;color:var(--ink);resize:vertical;background:#fff}
+  textarea:focus{outline:none;border-color:var(--blue)}
+  .nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+  .counter{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .note{font-size:13px;color:var(--dim);border-left:3px solid var(--line);padding-left:12px;margin:14px 0}
+  .hl{background:linear-gradient(transparent 62%,#ffe9a8 62%);font-weight:600}
+  .submit-status{font-size:14px;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <div class="brand">TCP 三次握手 · 第 2 课</div>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="stage" id="stage">
+
+    <!-- 1 -->
+    <section class="slide active" data-title="开场">
+      <h1>面试高频追问速查</h1>
+      <p class="lead">前面三节你已经懂了「为什么三次」。这节是实战：面试官会从哪些角度下刀，每个问题背后他真正想听什么。</p>
+
+      <div class="card amber">
+        <p style="margin:0"><b>面试官的追问有个套路：</b>他不考你背没背过，他考你<b>能不能在压力下把逻辑推出来</b>。所以每个问题背后都藏着一个「如果你真懂，就该想到」的推论。</p>
+      </div>
+
+      <div class="grid3" style="margin-top:14px">
+        <div class="mini"><b>为什么不是四次</b><span>合并的艺术</span></div>
+        <div class="mini"><b>SYN 能带数据吗</b><span>能，但没人这么干</span></div>
+        <div class="mini"><b>SYN Flood</b><span>半连接队列的攻防</span></div>
+      </div>
+
+      <p class="note">点每个问题展开答案。建议先自己想 10 秒再看。</p>
+    </section>
+
+    <!-- 2 四个经典追问 -->
+    <section class="slide" data-title="四个经典追问">
+      <h2>四个必问的</h2>
+
+      <div class="qa open">
+        <div class="qhead"><span class="qtag hot">必问</span>为什么是三次，不是两次？<span class="tog">▾</span></div>
+        <div class="qbody">
+          <p><b>一句话：</b>因为「双向确认」加「双向同步序列号」都需要对方回话，而服务端最后一次回话的机会只有第三个包。</p>
+          <p><b>展开讲：</b>连接是双方各存一份状态。要确认「你能收」，只能靠你发东西过来。第一次包只让服务端确认了自己能收、对方能发；第二次包让客户端四格全满；但服务端还缺「客户端能收」这一格，而这一格只能由客户端再发一个包来补。</p>
+          <p><b>别只说：</b>「为了防止旧连接请求」。这句话是对的，但它是<b>结果</b>，不是<b>原因</b>。原因是确认机制的单向性。</p>
+        </div>
+      </div>
+
+      <div class="qa">
+        <div class="qhead"><span class="qtag hot">必问</span>为什么不是四次？<span class="tog">▾</span></div>
+        <div class="qbody">
+          <p><b>一句话：</b>因为 ACK 没有数据要等，可以和 SYN 塞进同一个包。</p>
+          <p><b>展开讲：</b>理论上拆开要四个包：SYN → ACK → SYN → ACK。但中间那个 ACK 只是纯确认，不需要等服务端准备任何东西。既然它是纯控制信息、可以立刻发出，就把它和后面那个 SYN 合并。合并是工程优化，不是协议必需。</p>
+          <p><b>追问：</b>「那为什么第四个 ACK 不能也合并掉？」因为客户端没有更多话要说了 —— 合并的前提是「两件事都要发生」，而这里只剩一件事。</p>
+        </div>
+      </div>
+
+      <div class="qa">
+        <div class="qhead"><span class="qtag mid">常问</span>SYN 报文能携带数据吗？<span class="tog">▾</span></div>
+        <div class="qbody">
+          <p><b>答案：</b>协议上<b>允许</b>（RFC 793 没禁止），但<b>实际上没人这么干</b>，而且很多实现默认丢弃带数据的 SYN。</p>
+          <p><b>为什么不允许：</b>安全问题。握手还没完成，服务端还没确认对方身份，此时接收数据等于让未认证方写入缓冲区 —— 这正是 SYN Flood 之外另一类攻击的入口。Linux 的 <code>tcp_syncookies</code> 等机制也会让带数据的 SYN 无法正常处理。</p>
+          <p><b>加分点：</b>提到 TFO（TCP Fast Open）—— 它通过 cookie 机制<b>有条件地</b>允许 SYN 带数据，正是因为直接允许不安全。</p>
+        </div>
+      </div>
+
+      <div class="qa">
+        <div class="qhead"><span class="qtag mid">常问</span>初始序列号为什么是随机的？<span class="tog">▾</span></div>
+        <div class="qbody">
+          <p><b>一句话：</b>防止被猜到，进而被伪造或注入。</p>
+          <p><b>展开讲：</b>如果 ISN 可预测，攻击者就能猜出下一个连接的序号，伪造出「看起来合法」的报文塞进连接里（TCP 序列号预测攻击）。随机化让攻击者无法离线推算。</p>
+          <p><b>补充：</b>现代实现不是纯随机，而是基于四元组 + 时间 + 密钥的哈希（RFC 6528），既随机又能防重放。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 半连接队列 -->
+    <section class="slide" data-title="半连接队列">
+      <h2>半连接队列：服务端在等什么</h2>
+      <p>上一节你答错了一道题：ACK 丢了，服务端会怎样？答案是<b>等</b>。现在看看它到底在哪等。</p>
+
+      <div class="grid2">
+        <div class="card tight" style="border-color:#f0dcb4;background:var(--amber-soft)">
+          <h3 style="color:var(--amber)">半连接队列（SYN 队列）</h3>
+          <p style="margin:0;font-size:14px">收到 SYN、发出 SYN+ACK 后，连接进入 <code>SYN_RCVD</code>，被放进这个队列。<br>
+          <b>等第三个 ACK。</b></p>
+        </div>
+        <div class="card tight" style="border-color:#bfe8d6;background:var(--green-soft)">
+          <h3 style="color:var(--green)">全连接队列（Accept 队列）</h3>
+          <p style="margin:0;font-size:14px">三次握手完成后，连接移到这里，等应用调用 <code>accept()</code> 取走。<br>
+          <b>等应用程序。</b></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>模拟一下队列被填满的过程</h3>
+        <p style="font-size:14px;color:var(--dim);margin-bottom:10px">服务端队列容量设为 12。点击按钮模拟不同场景。</p>
+        <div class="queue" id="queue"></div>
+        <div class="meter"><i id="meter"></i></div>
+        <div class="btns">
+          <button class="btn ghost sm" id="btn-normal">正常连接</button>
+          <button class="btn ghost sm" id="btn-flood">SYN Flood 攻击</button>
+          <button class="btn ghost sm" id="btn-timeout">等待超时清理</button>
+          <button class="btn ghost sm" id="btn-reset">重置</button>
+        </div>
+        <div class="card tight" id="qnote" style="margin-top:12px;background:#fafbfe">
+          <p style="margin:0;font-size:14px;color:var(--dim)">队列全空。每个格子代表一个半连接。</p>
+        </div>
+      </div>
+
+      <p class="note">关键：<b>半连接占的是内核内存</b>，不是应用层资源。所以攻击者不需要真的连上，只要让服务端一直等就够消耗资源了。</p>
+    </section>
+
+    <!-- 4 SYN Flood -->
+    <section class="slide" data-title="SYN Flood">
+      <h2>SYN Flood：让服务端一直等</h2>
+
+      <div class="card red">
+        <p style="margin:0"><b>攻击原理（三句话）：</b><br>
+        ① 攻击者疯狂发送 SYN，但源 IP 是伪造的；<br>
+        ② 服务端每收到一个就回 SYN+ACK，并建一个半连接；<br>
+        ③ 那个 SYN+ACK 永远到不了任何人手里，所以永远没有第三个 ACK 回来 —— 队列被填满，正常用户连不进来。</p>
+      </div>
+
+      <div class="card">
+        <h3>为什么伪造源 IP 能生效？</h3>
+        <p style="margin:0">因为三次握手的第一个包是<b>无状态</b>的：服务端收到 SYN 时还没有任何东西能验证「这个源 IP 是真的」。验证要等到第三个包 —— 但第三个包永远不会来。<span class="hl">三次握手天然依赖对方回话，这个依赖就是攻击面。</span></p>
+      </div>
+
+      <h3 style="margin-top:18px">常见的防御手段</h3>
+      <table class="tb">
+        <tr><th>手段</th><th>思路</th><th>代价</th></tr>
+        <tr><td>SYN Cookie</td><td>不分配任何状态，把连接信息编码进 SYN+ACK 的序列号里。第三个 ACK 回来时用序号还原信息，验证通过才建连接</td><td>几乎无状态消耗，但序号里塞不下 TCP 选项（如窗口缩放），功能受限</td></tr>
+        <tr><td>增大队列</td><td>把 <code>tcp_max_syn_backlog</code> 调大</td><td>只能拖延，攻击流量大照样填满</td></tr>
+        <tr><td>缩短超时</td><td>减少 <code>tcp_synack_retries</code>，让半连接更快被清</td><td>正常用户的慢速握手也会被误杀</td></tr>
+        <tr><td>SYN 代理 / 防火墙</td><td>由中间设备替服务端完成握手，验证通过后再转发</td><td>需要额外设备，可能增加延迟</td></tr>
+      </table>
+
+      <div class="card green">
+        <p style="margin:0"><b>面试加分回答：</b>「SYN Cookie 的精髓是<b>把状态从服务端转移到报文里</b>。服务端不再记任何东西，所以也就没什么可被耗尽。这是无状态化的经典思路。」</p>
+      </div>
+    </section>
+
+    <!-- 5 其他追问 -->
+    <section class="slide" data-title="其他追问">
+      <h2>还有几个容易翻车的</h2>
+
+      <div class="qa">
+        <div class="qhead"><span class="qtag">进阶</span>第三次握手可以携带数据吗？<span class="tog">▾</span></div>
+        <div class="qbody">
+          <p><b>可以，而且很常见。</b>客户端在第三个 ACK 里带上数据是合法的，因为此时客户端已经 <code>ESTABLISHED</code>，它认为自己能发了。</p>
+          <p>但服务端收到时还在 <code>SYN_RCVD</code>，它会先处理 ACK 进 <code>ESTABLISHED</code>，再处理数据。这也是上一节说的「第三个 ACK 丢了还能靠数据包救活」的原理。</p>
+        </div>
+      </div>
+
+      <div class="qa">
+        <div class="qhead"><span class="qtag">进阶</span>两个客户端同时向对方发起连接会怎样？<span class="tog">▾</span></div>
+        <div class="qbody">
+          <p>这叫<b>同时打开（Simultaneous Open）</b>。双方几乎同时发 SYN，各自进入 <code>SYN_SENT</code>，然后各自收到对方的 SYN。</p>
+          <p>这时双方都回 SYN+ACK（而不是只回 ACK），于是每个方向都完成了两次「发 SYN + 收 SYN+ACK」，连接照样建立。整个过程仍然是三个包（加上各自的一个 SYN，实际上是四个包），但状态机能正确处理。</p>
+          <p><b>结论：</b>TCP 设计时考虑过这种情况，不需要额外机制。</p>
+        </div>
+      </div>
+
+      <div class="qa">
+        <div class="qhead"><span class="qtag">进阶</span>如果服务端没开那个端口呢？<span class="tog">▾</span></div>
+        <div class="qbody">
+          <p>服务端回 <b>RST+ACK</b>。客户端收到后立刻知道「对方不打算连」，连接失败，报 <code>Connection refused</code>。</p>
+          <p>注意：这里才是 RST 的典型场景 —— <b>明确的拒绝</b>。对比一下半连接超时：那是<b>沉默的放弃</b>，不通知任何人。这个区别就是你上一节答错的那道题的核心。</p>
+        </div>
+      </div>
+
+      <div class="qa">
+        <div class="qhead"><span class="qtag">工程</span>握手为什么慢？怎么优化？<span class="tog">▾</span></div>
+        <div class="qbody">
+          <p>握手需要 1.5 个 RTT 才能开始传数据（SYN 一个 RTT，SYN+ACK 半个）。跨洋链路 RTT 100ms，握手就吃掉 150ms。</p>
+          <p><b>优化手段：</b>TFO（TCP Fast Open）用 cookie 让客户端在 SYN 里就带数据，省掉一个 RTT；或者干脆换 QUIC（0-RTT 建连）。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 小题 -->
+    <section class="slide" data-title="即时小题">
+      <h2>检验一下</h2>
+
+      <div class="q" data-q="q1" data-correct="B"
+           data-prompt="SYN Cookie 为什么能防御 SYN Flood？"
+           data-explain="核心是把状态从服务端转移到报文里：不分配半连接，把信息编码进序列号，等第三个 ACK 回来再还原验证。没有状态可占，队列就不会被耗尽。">
+        <div class="stem">1. SYN Cookie 为什么能防御 SYN Flood？</div>
+        <button class="opt" data-key="A"><span class="key">A</span>它加快了握手速度，让攻击者来不及发更多包</button>
+        <button class="opt" data-key="B"><span class="key">B</span>它不分配半连接状态，把信息编码进序列号，等第三个 ACK 回来再还原验证</button>
+        <button class="opt" data-key="C"><span class="key">C</span>它验证了源 IP 的真实性，直接丢弃伪造的包</button>
+        <button class="opt" data-key="D"><span class="key">D</span>它把半连接队列换成了磁盘存储，容量更大</button>
+        <div class="fb"></div>
+      </div>
+
+      <div class="q" data-q="q2" data-correct="C"
+           data-prompt="服务端收到 SYN 后回 SYN+ACK，但一直没收到第三个 ACK，这个连接会怎样？"
+           data-explain="它停在 SYN_RCVD 占着半连接队列，靠超时重传 SYN+ACK（Linux 默认 5 次约 1 分钟多），最终超时静默清理，不通知客户端。这正是 SYN Flood 利用的窗口。">
+        <div class="stem">2. 服务端收到 SYN 后回 SYN+ACK，但一直没收到第三个 ACK，这个连接会怎样？</div>
+        <button class="opt" data-key="A"><span class="key">A</span>立刻回 RST 通知客户端连接失败</button>
+        <button class="opt" data-key="B"><span class="key">B</span>直接进入 ESTABLISHED，认为连接已建立</button>
+        <button class="opt" data-key="C"><span class="key">C</span>停在 SYN_RCVD 占用半连接队列，重传 SYN+ACK 若干次后超时静默清理</button>
+        <button class="opt" data-key="D"><span class="key">D</span>把连接转交给应用层处理</button>
+        <div class="fb"></div>
+      </div>
+
+      <div class="q" data-q="q3" data-correct="A"
+           data-prompt="为什么 SYN 报文在协议上允许携带数据，实践中却几乎没人这么做？"
+           data-explain="握手未完成时服务端尚未验证对端身份，此时接收数据会让未认证方写入缓冲区。TFO 之所以要有 cookie 机制，正是因为直接允许不安全。">
+        <div class="stem">3. 为什么 SYN 报文在协议上允许携带数据，实践中却几乎没人这么做？</div>
+        <button class="opt" data-key="A"><span class="key">A</span>握手未完成，服务端还没验证对端身份，接收数据等于让未认证方写入缓冲区</button>
+        <button class="opt" data-key="B"><span class="key">B</span>因为 SYN 包的载荷会被中间路由器丢弃</button>
+        <button class="opt" data-key="C"><span class="key">C</span>因为协议规定 SYN 必须长度为 0</button>
+        <button class="opt" data-key="D"><span class="key">D</span>因为带数据的 SYN 会导致序列号计算错误</button>
+        <div class="fb"></div>
+      </div>
+    </section>
+
+    <!-- 7 总结 -->
+    <section class="slide" data-title="总结与作业">
+      <h2>把整门课收个尾</h2>
+
+      <div class="card blue">
+        <p style="margin:0;font-size:16px">如果面试只给你 30 秒，这样说：<br><br>
+        「三次握手要同时完成两件事：确认双方收发能力，以及同步双方的初始序列号。这两件事都是双向的，而服务端永远比客户端晚一格 —— 它缺的那格『客户端能收』只能靠第三个包补上。所以至少三次。至于为什么不是四次，是因为中间那个 ACK 没有数据要等，可以和 SYN 合并。」</p>
+      </div>
+
+      <div class="grid2" style="margin-top:14px">
+        <div class="mini"><b>三句话的骨架</b><span>连接是两份状态 → 服务端晚一格 → ACK 可合并</span></div>
+        <div class="mini"><b>一个安全视角</b><span>第三个包永远不来 = SYN Flood</span></div>
+      </div>
+
+      <div class="card" style="margin-top:14px">
+        <h3>结课作业</h3>
+        <p style="margin-bottom:10px">请写一段完整的面试回答（200 字以内），回答这个问题：</p>
+        <div class="card tight" style="background:#f6f8fc;margin-bottom:12px;font-size:14px">
+          <b>「为什么 TCP 握手是三次，而不是两次或四次？如果攻击者利用这个过程发起攻击，会怎么做，又该怎么防？」</b>
+        </div>
+        <p class="note" style="margin-top:0">这题要求你把「为什么三次」和「SYN Flood」串成一条线 —— 注意后者不是独立知识点，它正是前者的副作用。</p>
+        <textarea id="essay" placeholder="先讲三次的必要性（服务端晚一格），再讲四次的冗余（ACK 可合并），最后讲攻击面（第三个包不来）和防御（SYN Cookie）……"></textarea>
+      </div>
+
+      <p><button class="btn" id="submit">提交结课作业</button></p>
+      <div class="submit-status" id="status"></div>
+    </section>
+
+  </div>
+
+  <div class="nav">
+    <button class="btn ghost" id="prev">上一页</button>
+    <span class="counter" id="counter"></span>
+    <button class="btn" id="next">下一页</button>
+  </div>
+</div>
+
+<script>
+const slides = Array.from(document.querySelectorAll('.slide'))
+const dotsBox = document.getElementById('dots')
+const counter = document.getElementById('counter')
+const prevBtn = document.getElementById('prev')
+const nextBtn = document.getElementById('next')
+let index = 0
+
+function render() {
+  slides.forEach((s, i) => s.classList.toggle('active', i === index))
+  Array.from(dotsBox.children).forEach((d, i) => d.classList.toggle('on', i === index))
+  counter.textContent = (index + 1) + ' / ' + slides.length
+  prevBtn.disabled = index === 0
+  nextBtn.disabled = index === slides.length - 1
+  window.scrollTo(0, 0)
+}
+
+slides.forEach((s) => {
+  const d = document.createElement('button')
+  d.className = 'dot'
+  d.setAttribute('aria-label', s.dataset.title || '')
+  d.addEventListener('click', () => { index = slides.indexOf(s); render() })
+  dotsBox.appendChild(d)
+})
+
+prevBtn.addEventListener('click', () => { if (index > 0) { index = index - 1; render() } })
+nextBtn.addEventListener('click', () => { if (index < slides.length - 1) { index = index + 1; render() } })
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' && index < slides.length - 1) { index = index + 1; render() }
+  else if (e.key === 'ArrowLeft' && index > 0) { index = index - 1; render() }
+})
+
+render()
+
+/* 问答折叠 */
+Array.from(document.querySelectorAll('.qa .qhead')).forEach((h) => {
+  h.addEventListener('click', () => h.parentElement.classList.toggle('open'))
+})
+
+/* 队列模拟 */
+const CAP = 12
+let slots = []
+
+const queueBox = document.getElementById('queue')
+const meter = document.getElementById('meter')
+const qnote = document.getElementById('qnote')
+
+for (let i = 0; i < CAP; i++) {
+  const el = document.createElement('div')
+  el.className = 'slot'
+  el.textContent = '—'
+  queueBox.appendChild(el)
+  slots.push({ el, state: 'empty' })
+}
+
+function paintQueue(msg, tone) {
+  let half = 0
+  slots.forEach((s) => {
+    if (s.state === 'half') half++
+    s.el.className = 'slot' + (s.state === 'half' ? ' half' : s.state === 'full' ? ' full' : s.state === 'dead' ? ' dead' : '')
+    s.el.textContent = s.state === 'empty' ? '—' : s.state === 'dead' ? '×' : 'S'
+  })
+  const pct = Math.round(half / CAP * 100)
+  meter.style.width = pct + '%'
+  meter.style.background = pct >= 90 ? '#d94a3d' : pct >= 60 ? '#b8791a' : '#159a63'
+  const color = tone === 'bad' ? '#d94a3d' : tone === 'warn' ? '#b8791a' : '#5d6579'
+  qnote.innerHTML = '<p style="margin:0;font-size:14px;color:' + color + '">' + msg + '</p>'
+}
+
+function resetQueue(msg) {
+  slots.forEach((s) => { s.state = 'empty' })
+  paintQueue(msg || '队列全空。每个格子代表一个半连接。')
+}
+
+function freeSlot() {
+  return slots.find((s) => s.state === 'empty')
+}
+
+document.getElementById('btn-normal').addEventListener('click', () => {
+  const s = freeSlot()
+  if (!s) {
+    paintQueue('队列已满，正常用户连不进来 —— 这就是 SYN Flood 生效的表现。', 'bad')
+    return
+  }
+  s.state = 'half'
+  paintQueue('来了一个正常客户端：SYN 到达，服务端回 SYN+ACK，建了半连接，等第三个 ACK。', 'ok')
+})
+
+document.getElementById('btn-flood').addEventListener('click', () => {
+  let added = 0
+  for (let i = 0; i < 4; i++) {
+    const s = freeSlot()
+    if (!s) break
+    s.state = 'half'
+    added++
+  }
+  if (added === 0) {
+    paintQueue('队列已经满了。攻击者还在继续发 SYN，服务端要么丢弃新 SYN，要么启用 SYN Cookie 兜底。', 'bad')
+  } else {
+    paintQueue('攻击者一次塞进 ' + added + ' 个伪造源的 SYN。每个都让服务端建一个半连接，而那个 SYN+ACK 永远没人回应。', 'warn')
+  }
+})
+
+document.getElementById('btn-timeout').addEventListener('click', () => {
+  let cleaned = 0
+  slots.forEach((s) => {
+    if (s.state === 'half') {
+      s.state = 'dead'
+      cleaned++
+    }
+  })
+  if (cleaned === 0) {
+    paintQueue('没有半连接需要清理。', 'ok')
+    return
+  }
+  paintQueue('超时到了，' + cleaned + ' 个半连接被静默清理。注意：服务端<b>不会通知</b>任何人，那些伪造源 IP 的主机本来就不知道发生了什么。', 'ok')
+  setTimeout(() => {
+    slots.forEach((s) => { if (s.state === 'dead') s.state = 'empty' })
+    paintQueue('清理完成，队列恢复可用。但攻击者只要持续发，就会持续被填满。', 'ok')
+  }, 1200)
+})
+
+document.getElementById('btn-reset').addEventListener('click', () => resetQueue())
+
+paintQueue('队列全空。每个格子代表一个半连接。')
+
+/* 选择题 */
+const answers = {}
+const qs = Array.from(document.querySelectorAll('.q'))
+
+qs.forEach((q) => {
+  const id = q.dataset.q
+  const correct = q.dataset.correct
+  const fb = q.querySelector('.fb')
+  const opts = Array.from(q.querySelectorAll('.opt'))
+
+  opts.forEach((opt) => {
+    opt.addEventListener('click', () => {
+      if (answers[id]) return
+      const pick = opt.dataset.key
+      answers[id] = { 题号: id, 题干: q.dataset.prompt, 作答: pick, 作答内容: opt.textContent.trim(), 正确答案: correct, 是否正确: pick === correct }
+      opts.forEach((o) => {
+        o.classList.add('locked')
+        if (o.dataset.key === correct) o.classList.add('right')
+      })
+      if (pick !== correct) opt.classList.add('wrong')
+      const ok = pick === correct
+      fb.textContent = (ok ? '✓ 对。' : '✗ 再想想。') + q.dataset.explain
+      fb.classList.add('show', ok ? 'good' : 'bad')
+    })
+  })
+})
+
+/* 提交 */
+const submitBtn = document.getElementById('submit')
+const statusBox = document.getElementById('status')
+let submitted = false
+
+submitBtn.addEventListener('click', () => {
+  if (submitted) return
+  const essay = document.getElementById('essay').value.trim()
+  const answered = Object.values(answers)
+
+  if (answered.length < qs.length) {
+    statusBox.textContent = '还有 ' + (qs.length - answered.length) + ' 道选择题没作答。'
+    statusBox.style.color = '#d94a3d'
+    return
+  }
+
+  if (!essay) {
+    statusBox.textContent = '结课作业还空着，把三次的必要性和 SYN Flood 串起来写一段。'
+    statusBox.style.color = '#d94a3d'
+    return
+  }
+
+  const payload = {
+    课程: '面试高频追问速查',
+    选择题: answered,
+    选择题正确数: answered.filter((a) => a.是否正确).length,
+    选择题总数: answered.length,
+    结课作业: {
+      题目: '为什么握手是三次不是两次四次？攻击者如何利用，怎么防？',
+      作答原文: essay,
+      字数: essay.length
+    }
+  }
+
+  if (window.DVL && typeof window.DVL.submit === 'function') {
+    window.DVL.submit(payload)
+    submitted = true
+    submitBtn.disabled = true
+    submitBtn.textContent = '已提交'
+    statusBox.textContent = '提交完成，等我看完给你反馈。'
+    statusBox.style.color = '#159a63'
+  } else {
+    statusBox.textContent = '当前是只读预览，没有提交通道。'
+    statusBox.style.color = '#b8791a'
+  }
+})
+</script>
+</body>
+</html>

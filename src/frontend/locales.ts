@@ -56,6 +56,7 @@ export type VibeLearningKey =
   | 'present.fullscreen'
   | 'present.exitFullscreen'
   | 'present.refresh'
+  | 'present.quoteFailed'
   | 'present.notes'
   | 'present.notesClose'
   | 'present.collapse'
@@ -103,6 +104,10 @@ export type VibeLearningKey =
   | 'card.present.kind.lesson'
   | 'card.present.kind.review'
   | 'card.present.kind.quiz'
+  | 'card.review.title'
+  | 'card.review.due'
+  | 'card.review.start'
+  | 'card.review.failed'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -166,6 +171,7 @@ export const zh: Record<VibeLearningKey, string> = {
   'present.fullscreen': '放大',
   'present.exitFullscreen': '缩小',
   'present.refresh': '刷新',
+  'present.quoteFailed': '引文没能写进右侧追问，请先点「有问题」把追问开出来',
   'present.notes': '笔记',
   'present.notesClose': '收起笔记',
   'present.collapse': '收起',
@@ -213,6 +219,10 @@ export const zh: Record<VibeLearningKey, string> = {
   'card.present.kind.lesson': '课',
   'card.present.kind.review': '复习',
   'card.present.kind.quiz': '小测',
+  'card.review.title': '该复习了',
+  'card.review.due': '已到期 · 点此开始',
+  'card.review.start': '开始',
+  'card.review.failed': '没能开始这次复习',
 }
 
 // 英文词典
@@ -272,6 +282,7 @@ export const en: Record<VibeLearningKey, string> = {
   'present.fullscreen': 'Expand',
   'present.exitFullscreen': 'Shrink',
   'present.refresh': 'Refresh',
+  'present.quoteFailed': 'Could not write the quote into the side chat — open it with “Ask” first',
   'present.notes': 'Notes',
   'present.notesClose': 'Hide notes',
   'present.collapse': 'Collapse',
@@ -319,4 +330,8 @@ export const en: Record<VibeLearningKey, string> = {
   'card.present.kind.lesson': 'Lesson',
   'card.present.kind.review': 'Review',
   'card.present.kind.quiz': 'Quiz',
+  'card.review.title': 'Review due',
+  'card.review.due': 'Due now · click to start',
+  'card.review.start': 'Start',
+  'card.review.failed': 'Could not start the review',
 }

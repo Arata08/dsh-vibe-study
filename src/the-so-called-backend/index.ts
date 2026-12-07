@@ -34,6 +34,67 @@ const BRIDGE_JS = `(function () {
     window.DVL = {submit: function (payload) {
         return fetch("./submit", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload === undefined ? null : payload)}).then(function (response) { return response.json() })
     }}
+    // 右键引用：课件跑在不透明源里，宿主读不到它的选区，故由这一页自己把选中的文字送回父窗口
+    var menu = null
+    function closeMenu() {
+        if (menu === null) return
+        menu.parentNode.removeChild(menu)
+        menu = null
+    }
+    function selectedText() {
+        var selection = window.getSelection ? window.getSelection() : null
+        return selection === null ? "" : String(selection).trim()
+    }
+    function openMenu(x, y, text) {
+        closeMenu()
+        var box = document.createElement("div")
+        box.style.cssText = "position:fixed;z-index:2147483647;padding:4px;border-radius:8px;border:1px solid rgba(128,128,128,.45);background:#ffffff;box-shadow:0 8px 24px rgba(0,0,0,.22)"
+        // 菜单接管了原生右键，复制就得自己给回来，否则选中一段字反而没处复制
+        function addItem(label, run) {
+            var item = document.createElement("button")
+            item.type = "button"
+            item.textContent = label
+            item.style.cssText = "display:block;width:100%;text-align:left;padding:6px 14px;border:0;border-radius:6px;background:transparent;color:#1b1b1b;font:13px/1.5 system-ui,-apple-system,'Microsoft YaHei',sans-serif;white-space:nowrap;cursor:pointer"
+            item.addEventListener("mouseenter", function () { item.style.background = "rgba(0,0,0,.07)" })
+            item.addEventListener("mouseleave", function () { item.style.background = "transparent" })
+            item.addEventListener("click", function (event) {
+                event.preventDefault()
+                event.stopPropagation()
+                closeMenu()
+                run()
+            })
+            box.appendChild(item)
+        }
+        addItem("复制", function () {
+            if (navigator.clipboard === undefined) return
+            navigator.clipboard.writeText(text)
+        })
+        addItem("引用到右侧追问", function () {
+            window.parent.postMessage({source: "dvl-artifact", type: "quote", text: text}, "*")
+        })
+        document.body.appendChild(box)
+        var rect = box.getBoundingClientRect()
+        box.style.left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8)) + "px"
+        box.style.top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)) + "px"
+        menu = box
+    }
+    document.addEventListener("contextmenu", function (event) {
+        var text = selectedText()
+        if (text === "") {
+            closeMenu()
+            return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+        openMenu(event.clientX, event.clientY, text)
+    }, true)
+    document.addEventListener("mousedown", function (event) {
+        if (menu !== null && !menu.contains(event.target)) closeMenu()
+    }, true)
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") closeMenu()
+    }, true)
+    window.addEventListener("scroll", closeMenu, true)
 })()`
 
 function injectIntoHtml(html: string, writable: boolean): string {

@@ -27,6 +27,7 @@ export const LEARNING_VIEW_ID = 'vibe-learning'
 export const LEARNING_OUTLINE_CARD_ID = 'vibe-learning-outline-card'
 export const LEARNING_NOTES_CARD_ID = 'vibe-learning-notes-card'
 export const LEARNING_PRESENT_CARD_ID = 'vibe-learning-present-card'
+export const LEARNING_REVIEW_DUE_CARD_ID = 'vibe-learning-review-due-card'
 export const DVL_INTERACTION_DIALOG_ID = 'dvl-interaction-dialog'
 
 // --- HTTP 路由 ---
@@ -38,3 +39,6 @@ export const DVL_SERVER_ROUTE_PREFIX = '/learning'
 
 // 会话头部的提醒卡要求某张课件全屏：携带 {callId}，由该课件的工具视图接收
 export const PRESENT_FOCUS_EVENT = 'dvl-present-focus'
+
+// 到期复习卡刚把复习投递出去：主区域要切回对话，否则课件呈现出去了、人还停在纲目页
+export const DUE_REVIEW_STARTED_EVENT = 'dvl-due-review-started'

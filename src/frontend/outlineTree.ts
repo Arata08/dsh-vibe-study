@@ -119,6 +119,14 @@ export function buildOutlineCards(outline: Outline): OutlineCardNode[] {
   return cards
 }
 
+// 复习计划与临时期次只存 lessonId，界面上却该看到课程名：把全部纲目的课程摊成一张表
+// 找不到（课程被删、纲目被删）时由调用方退回 id，至少还能认出来是哪一条
+export function lessonTitlesOf(outlines: readonly Outline[]): ReadonlyMap<string, string> {
+  const titles = new Map<string, string>()
+  for (const outline of outlines) for (const card of buildOutlineCards(outline)) if (card.kind === 'lesson' && !titles.has(card.id)) titles.set(card.id, card.title)
+  return titles
+}
+
 // 收起分组：把它们的下属分支全收进分组自己，画成一叠
 // 借的是 tree-view「一段没有分叉的长链折成一叠」的想法，在大纲里对应的正是「一个展开就吃掉大半屏的分组」
 export function collapseGroups(cards: readonly OutlineCardNode[], collapsed: ReadonlySet<string>): OutlineCardNode[] {

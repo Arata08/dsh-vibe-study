@@ -55,6 +55,13 @@ export interface SnapshotReview {
   readonly dueAt: string
 }
 
+// 分组刚学完、还没提议过小测
+export interface SnapshotQuizCue {
+  readonly groupId: string
+  readonly groupTitle: string
+  readonly lessonTitles: readonly string[]
+}
+
 export interface LearningSnapshot {
   readonly workspaceId: string
   readonly learningDirExists: boolean
@@ -65,6 +72,7 @@ export interface LearningSnapshot {
   readonly problem?: string
   readonly staleOutline?: StaleOutlineNotice // 激活大纲在本会话上次查看后被其他会话改动
   readonly lessonAwaitingChoice?: string // 本回合刚批改完、还没问用户下一步的课程标题
+  readonly groupQuizCues?: readonly SnapshotQuizCue[] // 刚结业、还没提议过小测的分组
 }
 
 export interface StaleOutlineNotice {

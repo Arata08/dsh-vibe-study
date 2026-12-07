@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小测：三次握手 · 查漏补缺</title>
+<style>
+  :root{
+    --bg:#eef1f7; --card:#fff; --ink:#1b2030; --dim:#5d6579; --line:#dfe4ef;
+    --blue:#2f6df6; --blue-soft:#e8f0ff;
+    --green:#159a63; --green-soft:#e3f7ee;
+    --red:#d94a3d; --red-soft:#fdeae8;
+    --amber:#b8791a; --amber-soft:#fdf3e0;
+    --purple:#7a4bd6; --purple-soft:#f0e9fd;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:16px; line-height:1.75; -webkit-font-smoothing:antialiased;
+  }
+  .app{max-width:820px;margin:0 auto;padding:20px 18px 48px;min-height:100vh}
+  h1{font-size:25px;line-height:1.35;margin:0 0 8px}
+  .sub{font-size:14px;color:var(--dim);margin-bottom:22px}
+
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--line);
+  }
+  .brand{font-size:13px;color:var(--dim);letter-spacing:.04em}
+  .progress{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
+  .pbar{width:110px;height:6px;border-radius:3px;background:#e2e7f1;overflow:hidden}
+  .pbar i{display:block;height:100%;width:0;background:var(--blue);transition:width .3s}
+
+  .q{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:14px}
+  .q .qh{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}
+  .q .no{
+    flex:none;width:26px;height:26px;border-radius:8px;background:var(--blue-soft);color:var(--blue);
+    display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;
+    font-family:ui-monospace,monospace;
+  }
+  .q .stem{font-weight:600;line-height:1.65;flex:1}
+  .q .tagline{font-size:12px;color:var(--dim);font-weight:400;display:block;margin-top:3px}
+
+  .opt{
+    display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;
+    border-radius:10px;padding:11px 14px;margin-bottom:8px;font-size:14.5px;font-family:inherit;
+    color:var(--ink);cursor:pointer;transition:all .18s;line-height:1.6;
+  }
+  .opt:hover:not(.locked){border-color:var(--blue);background:var(--blue-soft)}
+  .opt.locked{cursor:default}
+  .opt.right{border-color:var(--green);background:var(--green-soft)}
+  .opt.wrong{border-color:var(--red);background:var(--red-soft)}
+  .opt .key{display:inline-block;width:20px;font-weight:700;color:var(--dim)}
+
+  .fb{
+    font-size:13.5px;margin-top:10px;padding:10px 13px;border-radius:9px;
+    display:none;line-height:1.7;
+  }
+  .fb.show{display:block}
+  .fb.good{background:var(--green-soft);color:#0f7a4e;border:1px solid #bfe8d6}
+  .fb.bad{background:var(--red-soft);color:#b83a2e;border:1px solid #f7cfca}
+  .fb b{font-weight:700}
+
+  textarea{
+    width:100%;min-height:120px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;
+    font-family:inherit;font-size:14.5px;line-height:1.7;color:var(--ink);resize:vertical;background:#fff;
+  }
+  textarea:focus{outline:none;border-color:var(--blue)}
+
+  .btn{
+    border:none;background:var(--blue);color:#fff;font-family:inherit;font-size:15px;font-weight:600;
+    padding:13px 28px;border-radius:11px;cursor:pointer;transition:all .2s;
+  }
+  .btn:hover{background:#1e57d6}
+  .btn:disabled{background:#c7cedd;cursor:not-allowed}
+  .btn.wide{width:100%;margin-top:6px}
+
+  .note{font-size:13px;color:var(--dim);border-left:3px solid var(--line);padding-left:12px;margin:14px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#eef1f7;padding:1px 6px;border-radius:5px;font-size:.92em;color:#2b3550}
+  .hl{background:linear-gradient(transparent 62%,#ffe9a8 62%);font-weight:600}
+  .status{font-size:14px;margin-top:12px;text-align:center}
+  .sec-title{font-size:14px;font-weight:700;color:var(--dim);margin:26px 0 12px;letter-spacing:.05em}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">TCP 三次握手 · 查漏补缺小测</div>
+    <div class="progress">
+      <span id="ptext">0 / 8</span>
+      <div class="pbar"><i id="pbar"></i></div>
+    </div>
+  </div>
+
+  <h1>查漏补缺小测</h1>
+  <p class="sub">8 道选择题，专门挑你前面答错或容易混的点。每题点一下就立刻告诉你对错和原因。</p>
+
+  <div class="sec-title">第一部分 · 你反复失分的两个点</div>
+
+  <div class="q" data-q="q1" data-correct="C"
+       data-prompt="两次握手下，服务端发出 SYN+ACK 之后会做什么？"
+       data-explain="两次握手就是「发完 SYN+ACK 就算连接成立」，不等任何回应。所以它收到 SYN 后回一个 SYN+ACK 就直接进 ESTABLISHED，分配缓冲区。这就是漏洞：它没有任何证据表明客户端收到了这个包。">
+    <div class="qh"><div class="no">1</div><div class="stem">两次握手下，服务端发出 SYN+ACK 之后会做什么？<span class="tagline">这是你上次答错的那道，换个问法</span></div></div>
+    <button class="opt" data-key="A"><span class="key">A</span>继续等客户端回一个 ACK，收到才建立连接</button>
+    <button class="opt" data-key="B"><span class="key">B</span>回到 LISTEN，等下一个 SYN</button>
+    <button class="opt" data-key="C"><span class="key">C</span>直接认为连接已建立，不再等任何回应</button>
+    <button class="opt" data-key="D"><span class="key">D</span>发一个 RST 结束这次尝试</button>
+    <div class="fb"></div>
+  </div>
+
+  <div class="q" data-q="q2" data-correct="D"
+       data-prompt="SYN 报文不携带任何数据，它占不占序号？"
+       data-explain="占。SYN 虽然 Len=0，但它本身消耗一个序号。这就是为什么收到 seq=x 之后要回 ack=x+1，而不是 ack=x。这条如果记不牢，所有 ack 计算都会错。">
+    <div class="qh"><div class="no">2</div><div class="stem">SYN 报文不携带任何数据，它占不占序号？<span class="tagline">这条你已经错两次了，一定要记住</span></div></div>
+    <button class="opt" data-key="A"><span class="key">A</span>不占，只有携带数据才占序号</button>
+    <button class="opt" data-key="B"><span class="key">B</span>不占，所以对方应该回 ack=x</button>
+    <button class="opt" data-key="C"><span class="key">C</span>占不占取决于双方协商的 MSS</button>
+    <button class="opt" data-key="D"><span class="key">D</span>占，即使不带数据也消耗一个序号</button>
+    <div class="fb"></div>
+  </div>
+
+  <div class="q" data-q="q3" data-correct="B"
+       data-prompt="客户端发 SYN 时 seq=2000，服务端回包的 ack 应该是多少？"
+       data-explain="收到 seq=2000，说明 2000 这个序号被 SYN 用掉了，下一个期待 2001。所以 ack=2001。换任何数字都是同一个道理：加一。">
+    <div class="qh"><div class="no">3</div><div class="stem">客户端发 SYN 时 <code>seq=2000</code>，服务端回包的 <code>ack</code> 应该是多少？</div></div>
+    <button class="opt" data-key="A"><span class="key">A</span>2000</button>
+    <button class="opt" data-key="B"><span class="key">B</span>2001</button>
+    <button class="opt" data-key="C"><span class="key">C</span>1999</button>
+    <button class="opt" data-key="D"><span class="key">D</span>取决于 SYN 携带了多少字节</button>
+    <div class="fb"></div>
+  </div>
+
+  <div class="sec-title">第二部分 · 标志位与方向</div>
+
+  <div class="q" data-q="q4" data-correct="A"
+       data-prompt="一个报文的 flags 显示 SYN=1 且 ACK=1，它最可能是什么？"
+       data-explain="SYN 表示发起连接，ACK 表示确认对方的序号。两者同时为 1，说明这个包既在发起又在确认——只可能是服务端回给客户端的 SYN+ACK，即握手的第二个包。">
+    <div class="qh"><div class="no">4</div><div class="stem">一个报文的 flags 显示 <code>SYN=1</code> 且 <code>ACK=1</code>，它最可能是什么？</div></div>
+    <button class="opt" data-key="A"><span class="key">A</span>服务端回给客户端的 SYN+ACK，握手第二步</button>
+    <button class="opt" data-key="B"><span class="key">B</span>客户端发出的第一个 SYN</button>
+    <button class="opt" data-key="C"><span class="key">C</span>连接建立后传输数据的报文</button>
+    <button class="opt" data-key="D"><span class="key">D</span>关闭连接时的 FIN 报文</button>
+    <div class="fb"></div>
+  </div>
+
+  <div class="q" data-q="q5" data-correct="C"
+       data-prompt="报文里的 seq 和 ack 分别描述谁的字节流？"
+       data-explain="seq 描述发送方自己的字节流编号，ack 描述对对方字节流的期待位置。口诀：seq 管自己，ack 管对方。你上次这题选反了。">
+    <div class="qh"><div class="no">5</div><div class="stem">报文里的 <code>seq</code> 和 <code>ack</code> 分别描述谁的字节流？<span class="tagline">你上次这题选反了</span></div></div>
+    <button class="opt" data-key="A"><span class="key">A</span>seq 描述对方的，ack 描述自己的</button>
+    <button class="opt" data-key="B"><span class="key">B</span>两个都描述自己的</button>
+    <button class="opt" data-key="C"><span class="key">C</span>seq 描述自己的，ack 描述对方的</button>
+    <button class="opt" data-key="D"><span class="key">D</span>两个都描述对方的</button>
+    <div class="fb"></div>
+  </div>
+
+  <div class="q" data-q="q6" data-correct="B"
+       data-prompt="服务端收到的 SYN 报文中 ACK 位是 0，此时确认号字段有效吗？"
+       data-explain="确认号字段始终存在于 TCP 头里，但只有 ACK 位为 1 时它才有意义。ACK=0 时接收方会忽略这 32 位的内容。SYN 和 ACK 是同字节里的两个独立比特。">
+    <div class="qh"><div class="no">6</div><div class="stem">服务端收到的 SYN 报文中 <code>ACK</code> 位是 0，此时确认号字段有效吗？</div></div>
+    <button class="opt" data-key="A"><span class="key">A</span>有效，字段里有数字就算数</button>
+    <button class="opt" data-key="B"><span class="key">B</span>无效，ACK 位为 0 时接收方会忽略这个字段</button>
+    <button class="opt" data-key="C"><span class="key">C</span>字段不存在，报文头会少 32 位</button>
+    <button class="opt" data-key="D"><span class="key">D</span>有效，此时它等于 seq 的值</button>
+    <div class="fb"></div>
+  </div>
+
+  <div class="sec-title">第三部分 · 状态与异常</div>
+
+  <div class="q" data-q="q7" data-correct="C"
+       data-prompt="服务端收到 SYN、回了 SYN+ACK，但第三个 ACK 一直没来，它会怎样？"
+       data-explain="它停在 SYN_RCVD（半连接），重传几次 SYN+ACK 后超时静默清理，不通知任何人。注意不是回 RST——RST 是明确的拒绝，而这里是沉默的放弃。你上次这题选了 RST。">
+    <div class="qh"><div class="no">7</div><div class="stem">服务端收到 SYN、回了 SYN+ACK，但第三个 ACK 一直没来，它会怎样？<span class="tagline">你上次选了「回 RST」，这题再确认一次</span></div></div>
+    <button class="opt" data-key="A"><span class="key">A</span>立刻回 RST 告诉客户端连接失败</button>
+    <button class="opt" data-key="B"><span class="key">B</span>直接进入 ESTABLISHED</button>
+    <button class="opt" data-key="C"><span class="key">C</span>停在 SYN_RCVD 占用半连接队列，超时后静默清理</button>
+    <button class="opt" data-key="D"><span class="key">D</span>把连接转交给应用层</button>
+    <div class="fb"></div>
+  </div>
+
+  <div class="q" data-q="q8" data-correct="D"
+       data-prompt="为什么三次握手能挡住「滞留的旧 SYN」？"
+       data-explain="服务端收到旧 SYN 后只进入 SYN_RCVD（半连接），必须等第三个包。旧连接对应的客户端不会回这个 ACK，于是连接永远不成立，半连接超时被清掉。核心是：服务端在拿到证据前不承认连接。">
+    <div class="qh"><div class="no">8</div><div class="stem">为什么三次握手能挡住「滞留的旧 SYN」？</div></div>
+    <button class="opt" data-key="A"><span class="key">A</span>因为它会检查 SYN 的时间戳是否过期</button>
+    <button class="opt" data-key="B"><span class="key">B</span>因为它要求客户端先证明自己是真实 IP</button>
+    <button class="opt" data-key="C"><span class="key">C</span>因为它会丢弃所有重复的 SYN</button>
+    <button class="opt" data-key="D"><span class="key">D</span>因为服务端在收到第三个包之前只建半连接，不承认连接成立</button>
+    <div class="fb"></div>
+  </div>
+
+  <div class="sec-title">附加题 · 用自己的话讲</div>
+
+  <div class="q">
+    <div class="qh"><div class="no">✎</div><div class="stem">用两三句话说明：为什么两次握手不行？<span class="tagline">这题不判对错，我看你的逻辑链</span></div></div>
+    <textarea id="essay" placeholder="想清楚两点再写：① 两次握手下服务端什么时候认为连上了？② 它凭什么这么认为？"></textarea>
+  </div>
+
+  <button class="btn wide" id="submit">提交小测</button>
+  <div class="status" id="status"></div>
+
+</div>
+
+<script>
+const answers = {}
+const qs = Array.from(document.querySelectorAll('.q[data-q]'))
+const total = qs.length
+const ptext = document.getElementById('ptext')
+const pbar = document.getElementById('pbar')
+
+function updateProgress() {
+  const n = Object.keys(answers).length
+  ptext.textContent = n + ' / ' + total
+  pbar.style.width = Math.round(n / total * 100) + '%'
+}
+
+qs.forEach((q) => {
+  const id = q.dataset.q
+  const correct = q.dataset.correct
+  const fb = q.querySelector('.fb')
+  const opts = Array.from(q.querySelectorAll('.opt'))
+
+  opts.forEach((opt) => {
+    opt.addEventListener('click', () => {
+      if (answers[id]) return
+      const pick = opt.dataset.key
+      const ok = pick === correct
+      answers[id] = {
+        题号: id,
+        题干: q.dataset.prompt,
+        作答: pick,
+        作答内容: opt.textContent.trim(),
+        正确答案: correct,
+        是否正确: ok
+      }
+      opts.forEach((o) => {
+        o.classList.add('locked')
+        if (o.dataset.key === correct) o.classList.add('right')
+      })
+      if (!ok) opt.classList.add('wrong')
+      fb.innerHTML = '<b>' + (ok ? '✓ 对。' : '✗ 不对。') + '</b>' + q.dataset.explain
+      fb.classList.add('show', ok ? 'good' : 'bad')
+      updateProgress()
+    })
+  })
+})
+
+updateProgress()
+
+const submitBtn = document.getElementById('submit')
+const statusBox = document.getElementById('status')
+let submitted = false
+
+submitBtn.addEventListener('click', () => {
+  if (submitted) return
+  const essay = document.getElementById('essay').value.trim()
+  const answered = Object.values(answers)
+
+  if (answered.length < total) {
+    statusBox.textContent = '还有 ' + (total - answered.length) + ' 道题没作答。'
+    statusBox.style.color = '#d94a3d'
+    return
+  }
+
+  const payload = {
+    类型: '小测',
+    主题: 'TCP 三次握手 · 查漏补缺',
+    选择题: answered,
+    选择题正确数: answered.filter((a) => a.是否正确).length,
+    选择题总数: total,
+    答错的题号: answered.filter((a) => !a.是否正确).map((a) => a.题号),
+    附加题: {
+      题目: '为什么两次握手不行？',
+      作答原文: essay || '（未作答）',
+      字数: essay.length
+    }
+  }
+
+  if (window.DVL && typeof window.DVL.submit === 'function') {
+    window.DVL.submit(payload)
+    submitted = true
+    submitBtn.disabled = true
+    submitBtn.textContent = '已提交'
+    statusBox.textContent = '提交完成，等我看完给你反馈。'
+    statusBox.style.color = '#159a63'
+  } else {
+    statusBox.textContent = '当前是只读预览，没有提交通道。'
+    statusBox.style.color = '#b8791a'
+  }
+})
+</script>
+</body>
+</html>

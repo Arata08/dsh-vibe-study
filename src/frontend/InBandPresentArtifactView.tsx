@@ -8,6 +8,7 @@ import type {PresentToolViewProps} from './contract.ts'
 import type {ArtifactRunDescriptor} from '../shared/api.ts'
 import {PRESENT_FOCUS_EVENT} from '../shared/constants.ts'
 import {NotesPanel} from './NotesPanel.tsx'
+import {appendQuoteToSideChat, quoteBlockOf, waitForSideChatComposer} from './sidechat-quote.ts'
 import css from './PresentArtifactToolView.module.css'
 
 type SettleOutcome = 'completed' | 'aborted' | 'timed-out' | 'interrupted' | 'error'
@@ -114,6 +115,38 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
         }
     }
 
+    // 课件里右键「引用到右侧追问」：课件在不透明源里，选文只能靠它 postMessage 送过来
+    // 追问会话没开就先开一条，再把引文写进它的输入框，用户接着补问题即可
+    // 必须认准是这一张 iframe 发的：聊天流里每张课件都挂了一份监听，
+    // 不按来源过滤的话，一次引用会被每张旧课件各写一遍，输入框里堆出一串重复引文
+    const frameRef = useRef<HTMLIFrameElement | null>(null)
+    useEffect(() => {
+        const onMessage = (event: MessageEvent): void => {
+            if (event.source !== frameRef.current?.contentWindow) return
+            const data = event.data as {source?: unknown; type?: unknown; text?: unknown} | null
+            if (data === null || typeof data !== 'object' || data.source !== 'dvl-artifact' || data.type !== 'quote') return
+            if (typeof data.text !== 'string' || data.text.trim() === '') return
+
+            const block = quoteBlockOf(data.text.trim())
+
+            // 输入框已经在（追问开着）：直接写进去，不打断用户正在看的东西
+            if (appendQuoteToSideChat(block)) return
+
+            void (async (): Promise<void> => {
+                try {
+                    await onOpenTutor()
+                    await waitForSideChatComposer(4000)
+                    if (!appendQuoteToSideChat(block)) setTutorError(t('present.quoteFailed'))
+                } catch (error: unknown) {
+                    setTutorError(error instanceof Error ? error.message : String(error))
+                }
+            })()
+        }
+
+        window.addEventListener('message', onMessage)
+        return () => window.removeEventListener('message', onMessage)
+    }, [onOpenTutor, t])
+
     // Run 一终结就自动退出全屏：否则遮罩还盖着整个页面，而课件与退出按钮都已按 runCanRemainActive 卸掉，人就被困在空白全屏里
     useEffect(() => { if (settled) setFullscreen(false) }, [settled])
 
@@ -197,7 +230,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
             {tutorError !== null && <div className={css.error}>{`答疑会话没能打开：${tutorError}`}</div>}
             {expanded && descriptor !== null && runCanRemainActive && (
                 <div className={css.stage}>
-                    <div className={css.frameWrap}><div className={css.urlBar}><span className={css.urlLabel}>{t('present.url')}</span><span className={css.url}>{descriptor.url}</span></div><iframe key={frameKey} className={css.frame} src={descriptor.url} title={descriptor.title} sandbox={FRAME_SANDBOX} allow="clipboard-write"/></div>
+                    <div className={css.frameWrap}><div className={css.urlBar}><span className={css.urlLabel}>{t('present.url')}</span><span className={css.url}>{descriptor.url}</span></div><iframe ref={frameRef} key={frameKey} className={css.frame} src={descriptor.url} title={descriptor.title} sandbox={FRAME_SANDBOX} allow="clipboard-write"/></div>
                     {notesOpen && <aside className={css.notesPane}><div className={css.notesPaneHead}><span className={css.notesPaneTitle}>{t('card.notes.title')}</span><button type="button" className={css.miniButton} onClick={() => setNotesOpen(false)}>{t('present.notesClose')}</button></div><div className={css.notesPaneBody}><NotesPanel domain={notesDomain} card={notes} t={t}/></div></aside>}
                 </div>
             )}
@@ -244,7 +277,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
         return (
             <>
                 <div className={css.placeholder} ref={rootRef} data-outcome={outcome ?? 'running'}><span className={css.placeholderText}>{`课件已全屏打开 · ${descriptor?.title ?? ''}`}</span></div>
-                {createPortal(<div className={css.root} data-fullscreen data-dvl-present data-outcome={outcome ?? 'running'} style={{right: rightGap > 0 ? `${rightGap}px` : undefined}}><div style={{padding: '4px 10px', background: '#ffe08a', color: '#5a3b00', font: 'bold 12px sans-serif'}}>{`【DVL 诊断】rightGap=${rightGap} 视口=${typeof window === 'undefined' ? '?' : window.innerWidth} 课件宽=${rightGap > 0 && typeof window !== 'undefined' ? window.innerWidth - rightGap : '全宽'}`}</div>{head}{body}</div>, document.body)}
+                {createPortal(<div className={css.root} data-fullscreen data-dvl-present data-outcome={outcome ?? 'running'} style={{right: rightGap > 0 ? `${rightGap}px` : undefined}}>{head}{body}</div>, document.body)}
             </>
         )
     }

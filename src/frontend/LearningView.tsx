@@ -1,15 +1,17 @@
 // 学习视图：只呈现后端学习快照并发送原子命令，不在前端维护第二套业务状态
 
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
-import type {PointerEvent as ReactPointerEvent} from 'react'
+import type {PointerEvent as ReactPointerEvent, ReactNode} from 'react'
 import clsx from 'clsx'
 import {Button, IconRefreshOutlineMedium, Modal} from '@deepseek-ai/dsh-client-ui-primitives'
 import type {LearningViewProps, OutlineTreeLabels} from './contract.ts'
 import type {ArtifactCategory} from '../shared/artifacts.ts'
 import type {LearningDataDto, PanelOutlineMode} from '../shared/api.ts'
 import type {ArtifactSummary, Outline, ReviewPlan, ReviewPlanRound} from '../shared/model.ts'
+import {NotesPanel} from './NotesPanel.tsx'
 import {OutlineTreeCanvas} from './OutlineTreeCanvas.tsx'
-import {defaultCollapsed, projectOutlineTree} from './outlineTree.ts'
+import {defaultCollapsed, lessonTitlesOf, projectOutlineTree} from './outlineTree.ts'
+import {DUE_REVIEW_STARTED_EVENT} from '../shared/constants.ts'
 import css from './LearningView.module.css'
 
 // 分组的下属节点多到这个数，初次打开就把它收起，免得一棵树铺成一眼望不到边的一排小卡
@@ -24,6 +26,8 @@ type InbandDialog = {stage: 'session'; target: InbandTarget} | {stage: 'outline'
 interface ViewFace {
     t: LearningViewProps['t']
     api: LearningViewProps['api']
+    // 笔记面板整块交下来：纲目画布右边那一栏由外层决定内容，画布自己不碰笔记
+    notesPane: ReactNode
     onPreview: (category: ArtifactCategory, artifactId: string) => void
     onRun: (category: ArtifactCategory, artifactId: string, runId: string) => void
     onInband: (category: ArtifactCategory, artifactId: string, runId?: string) => void
@@ -147,7 +151,12 @@ function OutlineBlock({outline, state, active, face}: {outline: Outline; state: 
 
             {open && (
                 <div className={css.outlineBody}>
-                    <OutlineTreeCanvas layout={layout} selectedId={selectedId} labels={treeLabels(face.t)} onSelect={setSelectedId} onToggleGroup={toggleGroup}/>
+                    <div className={css.outlineSplit}>
+                        <OutlineTreeCanvas layout={layout} selectedId={selectedId} labels={treeLabels(face.t)} onSelect={setSelectedId} onToggleGroup={toggleGroup}/>
+                        {/* 笔记是全局的，不是每份纲目各一份：只在正在学的这份纲目旁边挂一栏，
+                            免得开几份纲目就叠出几个一模一样的笔记面板 */}
+                        {active && <aside className={css.notesAside}>{face.notesPane}</aside>}
+                    </div>
 
                     {lesson !== undefined && (
                         <div className={css.nodeDetail}>
@@ -181,14 +190,15 @@ function activeRound(plan: ReviewPlan): ReviewPlanRound | null {
     return plan.rounds.find(round => round.state === 'active') ?? null
 }
 
-function ReviewPlanBlock({plan, face, onStart}: {plan: ReviewPlan; face: ViewFace; onStart: (planId: string) => void}) {
+function ReviewPlanBlock({plan, face, onStart, titles}: {plan: ReviewPlan; face: ViewFace; onStart: (planId: string) => void; titles: ReadonlyMap<string, string>}) {
     const round = activeRound(plan)
     const dueAt = String(plan.card.due)
     const due = round === null && !Number.isNaN(Date.parse(dueAt)) && Date.parse(dueAt) <= Date.now()
-    return <div className={css.artifactBlock}><div className={css.cardRow}><span className={css.cardId}>{plan.lessonId}</span><span className={css.cardHistory}>{plan.rounds.filter(item => item.state === 'completed').length} 次已完成</span><span className={css.cardDue}>{round !== null ? '进行中' : due ? '已到期' : `计划于 ${new Date(dueAt).toLocaleString()}`}</span>{round === null && due && <Button size="sm" variant="primary" onClick={() => onStart(plan.id)}>开始复习</Button>}<Button size="sm" variant="outline" onClick={() => { face.onConfirm('删除计划并把历史工件转入临时复习区吗？', () => { void face.api.deleteReviewPlan(plan.id, true) }) }}>保留工件并删除计划</Button><Button size="sm" variant="ghost" onClick={() => { face.onConfirm('删除计划及其独占历史工件吗？', () => { void face.api.deleteReviewPlan(plan.id, false) }) }}>全部删除</Button></div><ul className={css.runList}>{plan.rounds.map((item, index) => <li key={item.id} className={css.runRow}><span className={css.runIndex}>{`第 ${index + 1} 次`}</span><span className={css.outlineMeta}>{new Date(item.startedAt).toLocaleString()}</span><span className={css.metaBadge}>{item.state === 'active' ? '进行中' : '已完成'}</span>{item.artifactId !== undefined && <span className={css.metaBadge}>工件 {item.artifactId}</span>}{item.completedAt !== undefined && <span className={css.outlineMeta}>{new Date(item.completedAt).toLocaleString()}</span>}</li>)}</ul></div>
+    return <div className={css.artifactBlock}><div className={css.cardRow}><span className={css.cardId}>{titles.get(plan.lessonId) ?? plan.lessonId}</span><span className={css.cardHistory}>{plan.rounds.filter(item => item.state === 'completed').length} 次已完成</span><span className={css.cardDue}>{round !== null ? '进行中' : due ? '已到期' : `计划于 ${new Date(dueAt).toLocaleString()}`}</span>{round === null && due && <Button size="sm" variant="primary" onClick={() => onStart(plan.id)}>开始复习</Button>}<Button size="sm" variant="outline" onClick={() => { face.onConfirm('删除计划并把历史工件转入临时复习区吗？', () => { void face.api.deleteReviewPlan(plan.id, true) }) }}>保留工件并删除计划</Button><Button size="sm" variant="ghost" onClick={() => { face.onConfirm('删除计划及其独占历史工件吗？', () => { void face.api.deleteReviewPlan(plan.id, false) }) }}>全部删除</Button></div><ul className={css.runList}>{plan.rounds.map((item, index) => <li key={item.id} className={css.runRow}><span className={css.runIndex}>{`第 ${index + 1} 次`}</span><span className={css.outlineMeta}>{new Date(item.startedAt).toLocaleString()}</span><span className={css.metaBadge}>{item.state === 'active' ? '进行中' : '已完成'}</span>{item.artifactId !== undefined && <span className={css.metaBadge}>工件 {item.artifactId}</span>}{item.completedAt !== undefined && <span className={css.outlineMeta}>{new Date(item.completedAt).toLocaleString()}</span>}</li>)}</ul></div>
 }
 
 function ReviewsTab({state, face, onStart}: {state: LearningDataDto; face: ViewFace; onStart: (planId: string) => void}) {
+    const titles = lessonTitlesOf(state.outlines)
     const temporary = new Set(state.temporaryReviews.rounds.flatMap(item => item.artifactId === undefined ? [] : [item.artifactId]))
     const temporaryArtifacts = state.reviews.filter(artifact => temporary.has(artifact.artifactId))
     const planned = new Set(state.reviewPlans.flatMap(plan => plan.rounds.flatMap(round => round.artifactId === undefined ? [] : [round.artifactId])))
@@ -198,11 +208,11 @@ function ReviewsTab({state, face, onStart}: {state: LearningDataDto; face: ViewF
         <div className={css.section}>
             <h3 className={css.blockLabel}>复习计划</h3>
             {state.reviewPlans.length === 0 && <div className={css.empty}>暂无复习计划</div>}
-            {state.reviewPlans.map(plan => <ReviewPlanBlock key={plan.id} plan={plan} face={face} onStart={onStart}/>)}
+            {state.reviewPlans.map(plan => <ReviewPlanBlock key={plan.id} plan={plan} face={face} onStart={onStart} titles={titles}/>)}
             <h3 className={css.blockLabel}>计划期次工件</h3>
             {state.reviewPlans.flatMap(plan => plan.rounds).flatMap(round => round.artifactId === undefined ? [] : state.reviews.filter(artifact => artifact.artifactId === round.artifactId)).map(artifact => <ArtifactBlock key={artifact.artifactId} artifact={artifact} category="reviews" face={face}/>)}
             <h3 className={css.blockLabel}>临时复习</h3>
-            {state.temporaryReviews.rounds.length > 0 && <ul className={css.runList}>{state.temporaryReviews.rounds.map((round, index) => <li key={round.id} className={css.runRow}><span className={css.runIndex}>{`第 ${index + 1} 次`}</span><span className={css.outlineMeta}>{round.lessonId}</span><span className={css.metaBadge}>{round.artifactId === undefined ? '待生成工件' : '已绑定工件'}</span>{round.artifactId !== undefined && <span className={css.metaBadge}>{round.artifactId}</span>}</li>)}</ul>}
+            {state.temporaryReviews.rounds.length > 0 && <ul className={css.runList}>{state.temporaryReviews.rounds.map((round, index) => <li key={round.id} className={css.runRow}><span className={css.runIndex}>{`第 ${index + 1} 次`}</span><span className={css.outlineMeta}>{titles.get(round.lessonId) ?? round.lessonId}</span><span className={css.metaBadge}>{round.artifactId === undefined ? '待生成工件' : '已绑定工件'}</span>{round.artifactId !== undefined && <span className={css.metaBadge}>{round.artifactId}</span>}</li>)}</ul>}
             {temporaryArtifacts.length === 0 && <div className={css.empty}>暂无临时复习</div>}
             {temporaryArtifacts.map(artifact => <ArtifactBlock key={artifact.artifactId} artifact={artifact} category="reviews" face={face} deletable/>)}
             {unexplained.length > 0 && <h3 className={css.blockLabel}>未挂载复习工件</h3>}
@@ -221,8 +231,9 @@ function paneHeightOf(host: HTMLElement | null): number {
 }
 
 export function LearningView(props: LearningViewProps) {
-    const {api, useLearning, useProjection, useStore, actions, t, sessionId} = props
+    const {api, notes, useLearning, useNotes, useProjection, useStore, actions, t, sessionId, openView} = props
     const learning = useLearning(source => source.learning)
+    const notesDomain = useNotes(source => source.notes)
     const projection = useProjection('dvlLearning') ?? {entered: false, activeOutlineId: null, delegatedFrom: null}
     const tab = useStore(state => state.tab)
     const preview = useStore(state => state.preview)
@@ -236,6 +247,14 @@ export function LearningView(props: LearningViewProps) {
     const allArtifacts = learning.data === null ? [] : [...learning.data.lessons, ...learning.data.reviews, ...learning.data.quizzes]
     const currentSessionHasInband = allArtifacts.some(artifact => artifact.runs.some(run => run.inBandSessionId === String(sessionId)))
 
+    // 到期复习是从会话头部的提醒卡投递的，投递后要把主区域切回对话
+    // 那张卡不在本视图的 props 里，故走一条进程内事件，免得为一件小事把 openView 传遍全局
+    useEffect(() => {
+        const onStarted = (): void => { openView('chat', '') }
+        window.addEventListener(DUE_REVIEW_STARTED_EVENT, onStarted)
+        return () => { window.removeEventListener(DUE_REVIEW_STARTED_EVENT, onStarted) }
+    }, [openView])
+
     const refresh = useCallback(async (): Promise<void> => {
         setRefreshing(true)
         try {
@@ -247,13 +266,19 @@ export function LearningView(props: LearningViewProps) {
 
     const onPreview = (category: ArtifactCategory, artifactId: string): void => actions.setPreview(preview?.category === category && preview.artifactId === artifactId && preview.runId === undefined ? null : {category, artifactId})
     const onRun = (category: ArtifactCategory, artifactId: string, runId: string): void => actions.setPreview({category, artifactId, runId})
-    const face: ViewFace = {t, api, onPreview, onRun, onInband: (category, artifactId, runId) => setInbandTarget({kind: 'artifact', category, artifactId, ...(runId === undefined ? {} : {runId})}), onConfirm: (text, run) => setConfirmDialog({text, run})}
+    // 笔记面板与会话头部的笔记卡同源，同一次写入两边都立刻看得到
+    const notesPane = <><div className={css.notesAsideHead}><span className={css.notesAsideTitle}>{t('card.notes.title')}</span></div><NotesPanel domain={notesDomain} card={{notes}} t={t}/></>
+    const face: ViewFace = {t, api, notesPane, onPreview, onRun, onInband: (category, artifactId, runId) => setInbandTarget({kind: 'artifact', category, artifactId, ...(runId === undefined ? {} : {runId})}), onConfirm: (text, run) => setConfirmDialog({text, run})}
 
     const deliver = async (target: InbandTarget, targetSessionId: string, mode: PanelOutlineMode): Promise<void> => {
         setDialog(null)
 
         if (target.kind === 'artifact') await api.inbandPresentExisting(target.category, target.artifactId, targetSessionId, mode, target.runId)
         else await api.startDueReview(target.planId, targetSessionId, mode)
+
+        // 交付完就把主区域切回对话：人此刻正停在纲目页，切会话并不会改变这一栏选中的视图，
+        // 不显式切回去的话，课件呈现出去了、模型也开始批改了，用户却还盯着纲目树看不见
+        openView('chat', '')
     }
 
     // 选了当前会话且它激活着别的大纲时，先问用户怎么处理；其余情况由后端在没有激活大纲时自动激活
