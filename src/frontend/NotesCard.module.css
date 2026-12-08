@@ -7,6 +7,10 @@
 .card {
   display: flex;
   flex-direction: column;
+  /* 会话头是个 flex 行，卡片默认 flex-shrink 为 1，
+     空间一紧就会被压到比内容还窄，行内按钮只好折行；
+     这里禁止收缩，宽度就由 max-content 说了算 */
+  flex: 0 0 auto;
   width: max-content;
   min-width: 112px;
   max-width: min(260px, 32vw);
@@ -95,14 +99,15 @@
 
 .folderHeader {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 2px 4px;
   padding: 4px 2px;
 }
 
 /* 标题不吃剩余宽度：吃掉的话按钮会被推到最右边，中间空一大段。
-   这里让标题只占自己需要的宽，按钮紧挨着它，整行按内容收 */
+   这里让标题只占自己需要的宽，按钮紧挨着它，整行按内容收。
+   同理不折行：文件夹名再长也只收省略号 */
 .folderName {
   flex: 0 1 auto;
   min-width: 0;
@@ -114,11 +119,11 @@
   font-weight: 600;
 }
 
-/* 标题与按钮同一行：标题吃掉剩余宽度、太长用省略号收，
-   只有整排真摆不下时按钮才落到第二行 */
+/* 标题与按钮恒在同一行：标题太长就用省略号收，
+   绝不折行——折行会让「查看 编辑 删除」掉到下一行，行高翻倍还错位 */
 .note {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 2px 2px;
   padding: 3px 2px 3px 10px;
