@@ -1,7 +1,7 @@
 import type {} from '@deepseek-ai/dsh-session-projection/types'
 
 // 氛围学习会话投影的线缆值
-export interface SessionDvlLearningState {
+export interface SessionDvsLearningState {
   readonly entered: boolean
   readonly activeOutlineId: string | null
   readonly delegatedFrom: string | null // 若本会话是学习会话派出的创作子代理，则为该学习根会话 ID
@@ -10,10 +10,10 @@ export interface SessionDvlLearningState {
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionStateMap {
-    readonly dvlLearning: SessionDvlLearningState
+    readonly dvsLearning: SessionDvsLearningState
   }
 
   interface SessionProjectionMap {
-    readonly dvlLearning: SessionDvlLearningState
+    readonly dvsLearning: SessionDvsLearningState
   }
 }

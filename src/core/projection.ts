@@ -1,17 +1,17 @@
 import {z} from 'zod'
 import type {SessionEvent} from '@deepseek-ai/dsh-session'
-import type {SessionDvlLearningState} from '../shared/projection.ts'
+import type {SessionDvsLearningState} from '../shared/projection.ts'
 import {isLearningEntered, parseLearningChangeOutline, parseLearningDelegate, parseLearningTutor} from './learning-event.ts'
 
 // 接线值校验 schema
-export const dvlLearningSchema = z.object({entered: z.boolean(), activeOutlineId: z.string().min(1).nullable(), delegatedFrom: z.string().min(1).nullable(), tutoredFrom: z.string().min(1).nullable()})
+export const dvsLearningSchema = z.object({entered: z.boolean(), activeOutlineId: z.string().min(1).nullable(), delegatedFrom: z.string().min(1).nullable(), tutoredFrom: z.string().min(1).nullable()})
 
 // 折叠状态与接线值同形
-type FoldState = SessionDvlLearningState
+type FoldState = SessionDvsLearningState
 
 // 会话学习状态投影：entered 单向折叠，激活纲目按事件后写后得，子代理归属与答疑归属只认第一条
-export const dvlLearningProjection = {
-  key: 'dvlLearning' as const, stateSchema: dvlLearningSchema, stateVersion: 5, // 投影缓存版本，折叠逻辑或状态形状变化时递增
+export const dvsLearningProjection = {
+  key: 'dvsLearning' as const, stateSchema: dvsLearningSchema, stateVersion: 5, // 投影缓存版本，折叠逻辑或状态形状变化时递增
   init(): FoldState { return {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null} },
   apply(state: FoldState, event: SessionEvent): FoldState {
     // 更新当前激活的大纲
@@ -31,7 +31,7 @@ export const dvlLearningProjection = {
     return {...state, entered: true}
   },
   wire: {
-    viewSchema: dvlLearningSchema,
+    viewSchema: dvsLearningSchema,
     view(state: FoldState): FoldState { return state },
   },
 }

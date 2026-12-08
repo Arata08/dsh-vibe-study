@@ -1,4 +1,4 @@
-// DVL 的持久业务模型。业务实体持有工件，工件与 Run 不反向声明归属
+// DVS 的持久业务模型。业务实体持有工件，工件与 Run 不反向声明归属
 
 import type {ArtifactId, ArtifactTarget} from './artifacts.ts'
 

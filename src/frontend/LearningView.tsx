@@ -234,7 +234,7 @@ export function LearningView(props: LearningViewProps) {
     const {api, notes, useLearning, useNotes, useProjection, useStore, actions, t, sessionId, openView} = props
     const learning = useLearning(source => source.learning)
     const notesDomain = useNotes(source => source.notes)
-    const projection = useProjection('dvlLearning') ?? {entered: false, activeOutlineId: null, delegatedFrom: null}
+    const projection = useProjection('dvsLearning') ?? {entered: false, activeOutlineId: null, delegatedFrom: null}
     const tab = useStore(state => state.tab)
     const preview = useStore(state => state.preview)
     const [refreshing, setRefreshing] = useState(false)

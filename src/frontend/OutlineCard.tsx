@@ -19,7 +19,7 @@ function lessonNodes(nodes: readonly OutlineNode[]): OutlineLessonNode[] {
 
 export function OutlineCard({useLearning, useProjection, t}: OutlineCardProps) {
     const learning = useLearning(source => source.learning)
-    const projection = useProjection('dvlLearning')
+    const projection = useProjection('dvsLearning')
     const [expanded, setExpanded] = useState(false)
 
     const active = useMemo(() => {

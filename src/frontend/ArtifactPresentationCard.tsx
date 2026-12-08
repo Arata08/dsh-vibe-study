@@ -45,7 +45,7 @@ function subtitleOf(kind: 'lesson' | 'review' | 'quiz'): string {
 
 export function ArtifactPresentationCard({useLearning, useProjection, t}: ArtifactPresentationCardProps) {
     const learning = useLearning(source => source.learning)
-    const projection = useProjection('dvlLearning')
+    const projection = useProjection('dvsLearning')
     const [expanded, setExpanded] = useState(false)
     // 刚跳过的目标：短暂高亮一下，让人确认「点到的是这个」
     const [flashed, setFlashed] = useState<string | null>(null)

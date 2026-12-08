@@ -1,4 +1,4 @@
-// DVL 面向用户的唯一学习入口：/learn [学习意图]，进入氛围学习并可顺带把意图交给模型
+// DVS 面向用户的唯一学习入口：/learn [学习意图]，进入氛围学习并可顺带把意图交给模型
 
 import type {Context} from '@deepseek-ai/cordis'
 import type {Agent} from '@deepseek-ai/dsh-agent'
@@ -7,7 +7,7 @@ import type {LearningService} from '../core/index.ts'
 
 // 已进入学习模式的情况下，调用本命令将仅仅显示
 async function getCurrentStatusText(learning: LearningService, agent: Agent): Promise<string> {
-    const state = learning.getCurrentSessionDvlLearningState(agent)
+    const state = learning.getCurrentSessionDvsLearningState(agent)
 
     if (!state.entered) throw new Error('明明Enter方法已经确认进入了，怎么可能没进入！！！')
 

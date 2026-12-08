@@ -1,10 +1,10 @@
-// FSRS 封装：每课一张卡片，仅由模型明确给出的评级推进，ts-fsrs 负责算法，DVL 负责评级映射与持久化
+// FSRS 封装：每课一张卡片，仅由模型明确给出的评级推进，ts-fsrs 负责算法，DVS 负责评级映射与持久化
 
 import {createEmptyCard, fsrs, generatorParameters, Rating} from 'ts-fsrs'
 import type {Card, FSRS, Grade} from 'ts-fsrs'
 import type {FsrsCard, ReviewRating} from '../shared/model.ts'
 
-// 短期学习步：ts-fsrs 默认的 1m/10m 会让刚学完的课几分钟后就到期，DVL 默认推到半小时到一小时后
+// 短期学习步：ts-fsrs 默认的 1m/10m 会让刚学完的课几分钟后就到期，DVS 默认推到半小时到一小时后
 export const DEFAULT_LEARNING_STEPS = ['30m', '1h']
 export const DEFAULT_RELEARNING_STEPS = ['30m']
 

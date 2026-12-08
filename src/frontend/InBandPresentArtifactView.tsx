@@ -124,7 +124,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
         const onMessage = (event: MessageEvent): void => {
             if (event.source !== frameRef.current?.contentWindow) return
             const data = event.data as {source?: unknown; type?: unknown; text?: unknown} | null
-            if (data === null || typeof data !== 'object' || data.source !== 'dvl-artifact' || data.type !== 'quote') return
+            if (data === null || typeof data !== 'object' || data.source !== 'dvs-artifact' || data.type !== 'quote') return
             if (typeof data.text !== 'string' || data.text.trim() === '') return
 
             const block = quoteBlockOf(data.text.trim())
@@ -277,7 +277,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
         return (
             <>
                 <div className={css.placeholder} ref={rootRef} data-outcome={outcome ?? 'running'}><span className={css.placeholderText}>{`课件已全屏打开 · ${descriptor?.title ?? ''}`}</span></div>
-                {createPortal(<div className={css.root} data-fullscreen data-dvl-present data-outcome={outcome ?? 'running'} style={{right: rightGap > 0 ? `${rightGap}px` : undefined}}>{head}{body}</div>, document.body)}
+                {createPortal(<div className={css.root} data-fullscreen data-dvs-present data-outcome={outcome ?? 'running'} style={{right: rightGap > 0 ? `${rightGap}px` : undefined}}>{head}{body}</div>, document.body)}
             </>
         )
     }

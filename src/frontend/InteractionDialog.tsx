@@ -40,9 +40,9 @@ function Card({interaction, busy, error, onSelect}: CardProps) {
         {interaction.content.kind === 'json' && <div className={css.json}>{typeof interaction.content.value === 'object' && interaction.content.value !== null ? <JsonTree data={interaction.content.value as object | unknown[]} label="确认内容" labels={JSON_TREE_LABELS}/> : <pre className={css.primitiveJson}>{JSON.stringify(interaction.content.value, null, 2)}</pre>}</div>}
 
         {custom && <div className={css.custom}>
-            {interaction.customLabel !== undefined && <label className={css.customLabel} htmlFor="dvl-interaction-custom">{interaction.customLabel}</label>}
+            {interaction.customLabel !== undefined && <label className={css.customLabel} htmlFor="dvs-interaction-custom">{interaction.customLabel}</label>}
             <textarea
-                id="dvl-interaction-custom"
+                id="dvs-interaction-custom"
                 className={css.customInput}
                 value={text}
                 placeholder={interaction.customPlaceholder ?? ''}
