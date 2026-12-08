@@ -9,7 +9,7 @@
   flex-direction: column;
   width: max-content;
   min-width: 112px;
-  max-width: min(340px, 38vw);
+  max-width: min(260px, 32vw);
   max-height: min(360px, 52vh);
   border: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
   border-radius: 12px;
@@ -20,11 +20,12 @@
 }
 
 /* 收起时只留一行标题，按内容宽就够了。
-   展开后改成定宽：宽度由内容撑开的话，最长那一行（标题加三个按钮）
-   会把整张卡拉到很宽，右侧留一片空白；定宽后长标题用省略号收，右侧不再空 */
+   展开后同样按内容定宽：标题与按钮紧挨着，行里没有多余空白，
+   卡片宽度就等于最长那一行的实际宽度；太长时才由 max-width 截住 */
 .card[data-expanded] {
-  width: min(268px, 40vw);
+  width: max-content;
   min-width: 0;
+  max-width: min(360px, 44vw);
 }
 
 .card,
@@ -100,8 +101,10 @@
   padding: 4px 2px;
 }
 
+/* 标题不吃剩余宽度：吃掉的话按钮会被推到最右边，中间空一大段。
+   这里让标题只占自己需要的宽，按钮紧挨着它，整行按内容收 */
 .folderName {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -127,7 +130,7 @@
 }
 
 .noteTitle {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
