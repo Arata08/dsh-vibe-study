@@ -18,6 +18,7 @@
     },
     "./package.json": "./package.json"
   },
+  "icon": "./assets/icon.png",
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p src/frontend/tsconfig.json && tsdown",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p src/frontend/tsconfig.json --noEmit",
@@ -106,6 +107,7 @@
   },
   "files": [
     "lib/",
+    "assets/",
     "cordis.patch.yml",
     "README.md"
   ],
