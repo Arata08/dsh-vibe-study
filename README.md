@@ -8,7 +8,7 @@
 
 普通聊天式学习有三个硬伤：聊完就忘、进度只存在上下文里、课程本身没法交互。DVS 把这三件事都落到文件上。
 
-![Vibe Study 界面总览：会话头部的纲目卡、复习提醒卡与笔记卡，下方是学习 Tab 里的大纲树画布](docs/images/整体.png)
+![Vibe Study 界面总览：会话头部的纲目卡、复习提醒卡与笔记卡，下方是学习 Tab 里的大纲树画布](https://mp-56351f42-ba58-4baf-bbc7-144b70e6e6eb.cdn.bspapp.com/dsh-vibe-study/整体.png)
 
 ### 清晰的大纲
 
@@ -19,7 +19,7 @@
 
 ### 每一课都是活的
 
-![课件里的动画演示：拖动滑块即时看到缓存命中的变化](docs/images/动画.gif)
+![课件里的动画演示：拖动滑块即时看到缓存命中的变化](https://mp-56351f42-ba58-4baf-bbc7-144b70e6e6eb.cdn.bspapp.com/dsh-vibe-study/动画.gif)
 
 - 课程工件是自含的 HTML，可以有图、有动画、有交互演示，也可以有即时判定的小题。不是一段 Markdown 讲稿，是真能操作的东西。
 - 完成课时后可生成**小测**，试试身手
@@ -30,15 +30,15 @@
 
 ### 批改看得见
 
-![逐题批改：选择题标出对错与说明，主观题列出漏掉的知识点，最后给出下一步建议](docs/images/批改.png)
+![逐题批改：选择题标出对错与说明，主观题列出漏掉的知识点，最后给出下一步建议](https://mp-56351f42-ba58-4baf-bbc7-144b70e6e6eb.cdn.bspapp.com/dsh-vibe-study/批改.png)
 
 作答提交后，模型会在**对话正文里**逐题批改：哪题对、哪题错、错在哪、下一步该补什么。批改不是藏在面板里的一行分数，而是你能读到、能追问的正文。批改完再问你要不要往下走，顺序不会颠倒。
 
 ### 复习自己找上门
 
-![会话头部的复习提醒卡：显示课程名与已到期几小时，点一下直接开始复习](docs/images/复习提醒.png)
+![会话头部的复习提醒卡：显示课程名与已到期几小时，点一下直接开始复习](https://mp-56351f42-ba58-4baf-bbc7-144b70e6e6eb.cdn.bspapp.com/dsh-vibe-study/复习提醒.png)
 
-![学习 Tab 里的复习计划列表：每项显示完成次数、到期状态与最近一次作答](docs/images/复习.png)
+![学习 Tab 里的复习计划列表：每项显示完成次数、到期状态与最近一次作答](https://mp-56351f42-ba58-4baf-bbc7-144b70e6e6eb.cdn.bspapp.com/dsh-vibe-study/复习.png)
 
 需要长期记的内容，模型会建 FSRS 复习计划。到期时会话头部直接亮卡：
 
@@ -83,7 +83,7 @@ dsh plugin --profile web add dsh-better-sidebar
 
 ### 第一步：进入氛围学习
 
-![执行 /learn 后的样子：模型先问你的基础水平，再据此拟大纲](docs/images/进入学习.png)
+![执行 /learn 后的样子：模型先问你的基础水平，再据此拟大纲](https://mp-56351f42-ba58-4baf-bbc7-144b70e6e6eb.cdn.bspapp.com/dsh-vibe-study/进入学习.png)
 
 在任意会话里键入：
 
