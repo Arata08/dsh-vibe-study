@@ -86,6 +86,7 @@ export type VibeLearningKey =
   | 'notes.access.readwrite'
   | 'notes.editor.title.new'
   | 'notes.editor.title.edit'
+  | 'notes.edit'
   | 'notes.view'
   | 'notes.maximize'
   | 'notes.restore'
@@ -201,6 +202,7 @@ export const zh: Record<VibeLearningKey, string> = {
   'notes.access.readwrite': 'AI 可读写',
   'notes.editor.title.new': '新建笔记',
   'notes.editor.title.edit': '编辑笔记',
+  'notes.edit': '编辑',
   'notes.view': '查看',
   'notes.maximize': '全屏',
   'notes.restore': '还原',
@@ -312,6 +314,7 @@ export const en: Record<VibeLearningKey, string> = {
   'notes.access.readwrite': 'AI can read and edit',
   'notes.editor.title.new': 'New note',
   'notes.editor.title.edit': 'Edit note',
+  'notes.edit': 'Edit',
   'notes.view': 'View',
   'notes.maximize': 'Maximize',
   'notes.restore': 'Restore',

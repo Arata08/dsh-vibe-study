@@ -212,8 +212,6 @@ MIT，见 [LICENSE.md](LICENSE.md)。
 
 原项目 Vibe Learning 由 Earzu Chan 创作，本分支的骨架来自它，特此致谢。
 
-本项目属于 [LinuxDo 社区](https://linux.do/) 共建项目，社区里还有很多更带派的项目和小伙伴，欢迎前往。
-
 联系我：cxuser@foxmail.com。
 
 DeepSeek Harness 是 DeepSeek 公司的商标。本项目是第三方的 DeepSeek Harness 插件，从未宣称也无意争取什么官方地位，请注意分辨。

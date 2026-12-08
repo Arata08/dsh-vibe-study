@@ -217,7 +217,7 @@ export function NotesPanel({domain, card, t}: NotesPanelProps) {
                           <div key={note.id} className={css.note}>
                             <span className={css.noteTitle}>{note.title}</span>
                             <button type="button" className={css.miniButton} onClick={() => { setViewer(note) }}>{t('notes.view')}</button>
-                            <button type="button" className={css.miniButton} onClick={() => { openEdit(note) }}>{t('notes.editor.title.edit')}</button>
+                            <button type="button" className={css.miniButton} onClick={() => { openEdit(note) }}>{t('notes.edit')}</button>
                             <button type="button" className={css.miniButton} onClick={() => { deleteNote(note.id) }}>{t('card.notes.delete')}</button>
                           </div>
                       ))}
