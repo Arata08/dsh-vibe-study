@@ -105,11 +105,11 @@
   padding: 4px 2px;
 }
 
-/* 标题不吃剩余宽度：吃掉的话按钮会被推到最右边，中间空一大段。
-   这里让标题只占自己需要的宽，按钮紧挨着它，整行按内容收。
-   同理不折行：文件夹名再长也只收省略号 */
+/* 标题吃掉剩余宽度，把按钮顶到行尾：
+   各行的按钮因此左边缘对齐，不会跟着标题长短忽左忽右。
+   标题太长时自己收省略号，不折行 */
 .folderName {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -135,7 +135,7 @@
 }
 
 .noteTitle {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
