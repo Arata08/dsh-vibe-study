@@ -125,8 +125,7 @@ export class NotesStore {
 
     // ---模型面专属---
 
-    // 模型面按 tag 筛选笔记，并排除 private 笔记
-    // THINKING：如果笔记没有tag，还能被筛选到吗？我觉得最好可能是：如果没有 tag 就直接收集，如果有 tag 再去筛选有没有目标 tag。
+    // 模型面按 tag 筛选笔记，并排除 private 笔记；不传 tag 就等于不过滤，没有 tag 的笔记也会被收进来
     filterForModel(tags: readonly string[]): string[] {
         return this.db.notes.filter(note => note.access !== 'private').filter(note => tags.every(tag => note.tags.includes(tag))).map(note => note.id)
     }

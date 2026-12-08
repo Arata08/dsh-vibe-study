@@ -109,12 +109,6 @@ export class RunStore {
         }
     }
 
-    // CHECK：竟无人用这个？？
-    async peek(artifact: ArtifactRef, key: RunReuseKey): Promise<RunRef | null> {
-        const current = this.keyedRuns.get(reuseKey(artifact, key))
-        return current !== undefined && await this.exists(current) ? current : null
-    }
-
     async create(artifact: ArtifactRef): Promise<RunRef> {
         const files = this.files(artifact.cwd)
         const run = {...artifact, runId: randomUUID()}

@@ -1,4 +1,4 @@
-// DVL 浏览器端 tsdown 打包配置，输出 Web Shell 模块加载器要求的 lib/client.js，并内联处理 CSS Modules
+// DVS 浏览器端 tsdown 打包配置，输出 Web Shell 模块加载器要求的 lib/client.js，并内联处理 CSS Modules
 
 import {readFile} from 'node:fs/promises'
 import {basename, dirname, resolve as resolvePath} from 'node:path'
@@ -6,7 +6,7 @@ import {transform} from 'lightningcss'
 import type {UserConfig} from 'tsdown'
 
 // 浏览器插件 ID，同时写入模块加载器与样式标签
-const ID = 'dsh-vibe-learning'
+const ID = 'dsh-vibe-study'
 
 // Web Shell 冻结模块表提供的平台模块
 const PLATFORM_MODULES = ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', '@deepseek-ai/cordis', 'zod', '@tanstack/react-virtual', '@deepseek-ai/dsh-client-store', '@deepseek-ai/dsh-client-ui-slots', '@deepseek-ai/dsh-client-ui-primitives', '@deepseek-ai/dsh-client-ui-dockkit'] as const

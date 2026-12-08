@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Context} from '@deepseek-ai/cordis'
 import LearningService from '../lib/core/index.js'
-import {dvlLearningProjection} from '../lib/core/projection.js'
+import {dvsLearningProjection} from '../lib/core/projection.js'
 import {renderSnapshot} from '../lib/core/prompt.js'
 import {presentSessionTitle, renderPresentInstruction, resolveArtifactOwner} from '../lib/core/panel-intent.js'
 import {installLearningRoutes} from '../lib/the-so-called-backend/index.js'
@@ -26,16 +26,16 @@ async function check(name, fn) {
     }
 }
 
-const ws = await mkdtemp(join(tmpdir(), 'dvl-ws-'))
+const ws = await mkdtemp(join(tmpdir(), 'dvs-ws-'))
 const ctx = new Context()
-await ctx.plugin(LearningService, {dataDir: await mkdtemp(join(tmpdir(), 'dvl-data-'))})
+await ctx.plugin(LearningService, {dataDir: await mkdtemp(join(tmpdir(), 'dvs-data-'))})
 const learning = ctx.learning
 assert.ok(learning !== undefined, '学习服务未能挂载')
 
 // ---会话投影：插件记录的折叠---
 
-const record = (type, data) => ({type: `plugin:dsh-vibe-learning/${type}`, ignorable: true, seq: 0, time: 0, data})
-const fold = events => events.reduce((state, event) => dvlLearningProjection.apply(state, event), dvlLearningProjection.init())
+const record = (type, data) => ({type: `plugin:dsh-vibe-study/${type}`, ignorable: true, seq: 0, time: 0, data})
+const fold = events => events.reduce((state, event) => dvsLearningProjection.apply(state, event), dvsLearningProjection.init())
 
 await check('投影：进入单向、纲目后写后得、子代理与答疑归属只认第一条', () => {
     assert.deepEqual(fold([]), {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null})
@@ -45,7 +45,7 @@ await check('投影：进入单向、纲目后写后得、子代理与答疑归�
 })
 
 await check('投影：非 ignorable、非本插件或载荷无效的事件一律忽略', () => {
-    assert.equal(fold([{type: 'plugin:dsh-vibe-learning/enter', data: {}}]).entered, false)
+    assert.equal(fold([{type: 'plugin:dsh-vibe-study/enter', data: {}}]).entered, false)
     assert.equal(fold([record('change-outline', {outlineId: 42})]).activeOutlineId, null)
     assert.equal(fold([{type: 'feedback/record', ignorable: true, data: {text: 'x'}}]).entered, false)
 })
@@ -213,11 +213,11 @@ await check('路由：Run 提交接受不透明源的跨源预检与提交', asy
     assert.equal((await learning.runs.outcome(run))?.state, 'completed')
 })
 
-await check('路由：学习 API 写请求缺 X-DVL 头或被标为跨站时拒绝', async () => {
+await check('路由：学习 API 写请求缺 X-DVS 头或被标为跨站时拒绝', async () => {
     const body = JSON.stringify({workspaceId: wsId, category: 'lessons', artifactId})
     assert.equal((await fetch(`${origin}/learning/api/runs`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body})).status, 403)
     assert.equal((await fetch(`${origin}/learning/api/notes`, {headers: {'Sec-Fetch-Site': 'cross-site'}})).status, 403)
-    assert.equal((await fetch(`${origin}/learning/api/runs`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-DVL': '1'}, body})).status, 200)
+    assert.equal((await fetch(`${origin}/learning/api/runs`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-DVS': '1'}, body})).status, 200)
 })
 
 server.close()
@@ -255,6 +255,11 @@ await check('工具：未进入学习的会话一个都不声明，创作子代�
     for (const name of ['update_outline', 'update_outline_workflow', 'present_artifact', 'save_feedback', 'ask_next_step']) assert.equal(await whenOf(name, 'tutor'), false, `答疑子会话不该拿到写工具 ${name}`)
 
     assert.equal(await whenOf('update_outline', 'root'), true)
+
+    // 分组小测的记账工具只给根学习会话：创作子代理与答疑会话都不该推进 Workflow
+    assert.equal(await whenOf('mark_group_quizzed', 'root'), true)
+    assert.equal(await whenOf('mark_group_quizzed', 'author'), false)
+    assert.equal(await whenOf('mark_group_quizzed', 'tutor'), false)
 })
 
 await check('工具：参数校验失败返回中文 error 结果而非抛出英文异常', async () => {

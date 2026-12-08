@@ -1,10 +1,13 @@
 /* 仅限 Token —— 不使用具体颜色值 */
 
+/* 与到期提醒卡同一套宽度区间，两张卡并排时高度相近、宽度不被互相挤压 */
 .card {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: 100%;
+  flex: 0 1 236px;
+  min-width: 176px;
+  max-width: 288px;
   box-sizing: border-box;
   padding: 8px;
   border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 34%, transparent);

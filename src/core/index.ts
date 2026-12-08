@@ -1,6 +1,6 @@
-// DVL 服务装配：会话 bootstrap、领域 facade、数据变更发布与 URL 投影
+// DVS 服务装配：会话 bootstrap、领域 facade、数据变更发布与 URL 投影
 
-import {createHmac, randomBytes, randomUUID, timingSafeEqual} from 'node:crypto'
+import {randomUUID} from 'node:crypto'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {Service, type Context} from '@deepseek-ai/cordis'
@@ -13,31 +13,32 @@ import type {FSRS} from 'ts-fsrs'
 import {boundContextSummary, createUserMessage, type ContextFormed} from '@deepseek-ai/dsh-llm'
 import {installLearnCommand} from '../command/index.ts'
 import type {ArtifactId, ArtifactKind} from '../shared/artifacts.ts'
-import {ARTIFACT_CATEGORY_BY_KIND} from '../shared/artifacts.ts'
-import {CORDIS_CONTEXT_LEARNING, CORDIS_SECTION_SNAPSHOT, DVL_SERVER_ROUTE_PREFIX} from '../shared/constants.ts'
-import type {ArtifactSummary, Outline, OutlineNode, OutlinePhase, ReviewPlan, ReviewRating, RunOutcome, TemporaryReviewPlanRoundManifest} from '../shared/model.ts'
-import type {SessionDvlLearningState} from '../shared/projection.ts'
+import {CORDIS_CONTEXT_LEARNING, CORDIS_SECTION_SNAPSHOT} from '../shared/constants.ts'
+import {samePath} from '../shared/path.ts'
+import type {ArtifactSummary, Outline, OutlinePhase, ReviewPlan, ReviewRating, RunOutcome, TemporaryReviewPlanRoundManifest} from '../shared/model.ts'
+import type {SessionDvsLearningState} from '../shared/projection.ts'
 import {installCourseAuthoringSkill} from '../skill/index.ts'
 import {installLearningRoutes} from '../the-so-called-backend/index.ts'
 import {installLearningTools} from '../tool/index.ts'
-import {recordWorkspaceHashIdByGeneratingItFromItsCwd} from '../the-so-called-backend/workspace-hash-id-related.ts'
 import {ArtifactStore} from './artifact.ts'
 import {DataChangeBus} from './data-change-bus.ts'
 import {isValidArtifactId, LearningFiles} from './files.ts'
 import {generateWorkspaceHashIdOf, isSafeSegment} from '../util/identifiers.ts'
 import {recordLearningDelegateToSession, recordLearningEnteredToSession, recordLearningOutlineChangeToSession, recordLearningTutorToSession, isSidechatThread} from './learning-event.ts'
 import {NotesStore} from './notes.ts'
-import {findOutlineLesson, finishedGroupsAwaitingQuiz, groupLessonTitles, outlineArtifactIds, outlineLessons, OutlineStore, parentGroupIdOf, type OutlineInput, type OutlineWriter} from './outline.ts'
+import {findOutlineLesson, outlineArtifactIds, outlineLessons, OutlineStore, type OutlineInput, type OutlineWriter} from './outline.ts'
 import {InBandPresentationRegistry} from './presentation.ts'
 import {InteractionService} from './interaction.ts'
-import {dvlLearningProjection} from './projection.ts'
+import {dvsLearningProjection} from './projection.ts'
 import type {PanelOutlineMode, PanelSessionContext} from './panel-intent.ts'
+import {DEFAULT_PRESENT_TIMEOUT_MS, presentInBand} from './present.ts'
+import {PreviewKeyring} from './preview.ts'
 import {AUTHOR_GUIDE, BOOT_LINE, FULL_GUIDE, renderSnapshot, TUTOR_GUIDE} from './prompt.ts'
 import {ReviewPlanStore, type PreparedReviewPlan, type ReviewPlanCreationInput} from './review-plan.ts'
 import {RunStore} from './run.ts'
+import {snapshotLearningWorkspaceState} from './snapshot.ts'
 import {createScheduler, DEFAULT_LEARNING_STEPS, DEFAULT_RELEARNING_STEPS} from '../util/fsrs.ts'
-import type {ArtifactRef, ArtifactRunDescriptor, LearningSnapshot, PresentOutcome, RunRef, StaleOutlineNotice} from './types.ts'
-import {presentOutcomeOf} from './types.ts'
+import type {ArtifactRunDescriptor, LearningSnapshot, PresentOutcome, RunRef, StaleOutlineNotice} from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
     interface Context {
@@ -45,15 +46,15 @@ declare module '@deepseek-ai/cordis' {
     }
 }
 
-// 会话命名服务（session-title）的最小形状，DVL 不为这一处调用依赖其包
+// 会话命名服务（session-title）的最小形状，DVS 不为这一处调用依赖其包
 interface SessionTitleRenamer {
     rename(session: Agent['session'], title: string): unknown
 }
 
-// DVL 注入会话的消息来源，按 DSH 约定由生产方自行声明
+// DVS 注入会话的消息来源，按 DSH 约定由生产方自行声明
 declare module '@deepseek-ai/dsh-llm' {
     interface MessageSourceMap {
-        'dsh-vibe-learning': {kind: 'dsh-vibe-learning'} & ContextFormed
+        'dsh-vibe-study': {kind: 'dsh-vibe-study'} & ContextFormed
     }
 }
 
@@ -66,47 +67,25 @@ export interface Config {
     readonly reviewRelearningSteps?: string[] // 复习评 again 后的重学步，如 ['30m']
 }
 
-// 会话在 DVL 中的角色：根学习会话、创作子代理、答疑子会话、与学习无关
+// 会话在 DVS 中的角色：根学习会话、创作子代理、答疑子会话、与学习无关
 // tutor 是「只读答疑」：带着父会话的上下文，能读大纲与工件、能答问，但绝不推进任何状态
 export type LearningAudience = 'root' | 'author' | 'tutor' | 'none'
 
-// 官方会派出子代理的工具名，DVL 子代理不得再调用它们（只允许一级子代理）
+// 官方会派出子代理的工具名，DVS 子代理不得再调用它们（只允许一级子代理）
 const LIVE_AGENT_WAIT_MS = 5_000
 const DEFAULT_DELEGATION_TOOL_NAMES = ['subagent', 'subagent_fork', 'subagent_oar', 'ralph', 'spawn_teammate']
 
-// DSH 会给每次工具调用挂一个 deadline，默认上限 30 分钟（1800000 毫秒）；超过它，宿主会直接掐断这次调用，
-// 而 Run 仍是 Active，工具就再也等不到终局了。故呈现的等待必须短于宿主上限，留出余量给收尾
-const HOST_TOOL_DEADLINE_MS = 1_800_000
-const PRESENT_TIMEOUT_MARGIN_MS = 300_000
-const DEFAULT_PRESENT_TIMEOUT_MS = HOST_TOOL_DEADLINE_MS - PRESENT_TIMEOUT_MARGIN_MS
-
-// 把呈现等待裁进宿主允许的范围：配置写大了也只等这么长，免得被宿主掐断后留下一个等不到终局的 Run
-function clampPresentTimeout(value: number | undefined): number {
-    if (value === undefined || !Number.isFinite(value) || value <= 0) return DEFAULT_PRESENT_TIMEOUT_MS
-    return Math.min(value, DEFAULT_PRESENT_TIMEOUT_MS)
-}
-
-// 目录比较：统一分隔符与末尾斜杠，Windows 盘符路径不区分大小写
-function samePath(a: string, b: string): boolean {
-    const normalize = (path: string): string => path.replace(/\\/g, '/').replace(/\/+$/u, '').toLowerCase()
-    return normalize(a) === normalize(b)
-}
-
-const EMPTY_STATE: SessionDvlLearningState = {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null}
+const EMPTY_STATE: SessionDvsLearningState = {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null}
 
 // ---实用小造---
 
 function noticeMessage(summary: string, text: string) {
-    return createUserMessage({content: [{type: 'text', text}], source: {kind: 'dsh-vibe-learning', form: 'notice', summary: boundContextSummary(summary)}})
-}
-
-function errorText(error: unknown): string {
-    return error instanceof Error ? error.message : String(error)
+    return createUserMessage({content: [{type: 'text', text}], source: {kind: 'dsh-vibe-study', form: 'notice', summary: boundContextSummary(summary)}})
 }
 
 // TIPS：核心服务
 export class LearningService extends Service {
-    static Config: z<Config> = z.object({dataDir: z.string().default(join(homedir(), '.dsh-vibe-learning')), presentTimeoutMs: z.number().default(DEFAULT_PRESENT_TIMEOUT_MS), delegationToolNames: z.array(z.string()).default(DEFAULT_DELEGATION_TOOL_NAMES), reviewLearningSteps: z.array(z.string()).default(DEFAULT_LEARNING_STEPS), reviewRelearningSteps: z.array(z.string()).default(DEFAULT_RELEARNING_STEPS)})
+    static Config: z<Config> = z.object({dataDir: z.string().default(join(homedir(), '.dsh-vibe-study')), presentTimeoutMs: z.number().default(DEFAULT_PRESENT_TIMEOUT_MS), delegationToolNames: z.array(z.string()).default(DEFAULT_DELEGATION_TOOL_NAMES), reviewLearningSteps: z.array(z.string()).default(DEFAULT_LEARNING_STEPS), reviewRelearningSteps: z.array(z.string()).default(DEFAULT_RELEARNING_STEPS)})
 
     readonly notes: NotesStore
     private readonly scheduler: FSRS
@@ -115,14 +94,13 @@ export class LearningService extends Service {
     readonly inBandPresentations = new InBandPresentationRegistry()
     readonly interactions = new InteractionService()
 
-    private projection: ProjectionHandle<SessionDvlLearningState> | undefined
-    private readonly previewSecret = randomBytes(32) // 每个进程一份，用于签发只读预览凭证
+    private projection: ProjectionHandle<SessionDvsLearningState> | undefined
+    private readonly previews = new PreviewKeyring() // 每个进程一份，用于签发只读预览凭证
     private readonly seenOutlineRevisions = new Map<string, number>() // 会话最近看到的大纲修订号，仅在本进程内有效
     private readonly readOutlineRevisions = new Map<string, number>() // 会话经 get_outline 或自身写入真正读到的大纲修订号，快照只记基线不算
 
     // 外围能力仍各自实现，LearningService 只统一拥有其安装与卸载生命周期
     private installEssentialCapabilities(ctx: Context): void {
-        // THINKING：若进入后，要不要对该会话隐藏本命令？
         ctx.inject(['commands'], (scope: Context) => installLearnCommand(scope, this))
 
         ctx.inject(['skills'], (scope: Context) => installCourseAuthoringSkill(scope))
@@ -132,7 +110,7 @@ export class LearningService extends Service {
         // 工具全局注册一次，由 when 条件决定只对学习会话及其创作子代理声明
         ctx.inject(['tools'], (scope: Context) => installLearningTools(scope, this))
 
-        // 只允许一级子代理：DVL 子代理调用派出子代理的工具时一律拒绝
+        // 只允许一级子代理：DVS 子代理调用派出子代理的工具时一律拒绝
         ctx.inject(['tools'], (scope: Context) => {
             scope.on('tools/pre-execute', async (exec, next) => {
                 const names = this.config.delegationToolNames ?? DEFAULT_DELEGATION_TOOL_NAMES
@@ -146,7 +124,7 @@ export class LearningService extends Service {
     constructor(ctx: Context, public config: Config) {
         super(ctx, 'learning')
 
-        this.notes = new NotesStore(config.dataDir ?? join(homedir(), '.dsh-vibe-learning'), () => this.dataChanges.publish('notes'))
+        this.notes = new NotesStore(config.dataDir ?? join(homedir(), '.dsh-vibe-study'), () => this.dataChanges.publish('notes'))
         this.scheduler = createScheduler(config.reviewLearningSteps ?? DEFAULT_LEARNING_STEPS, config.reviewRelearningSteps ?? DEFAULT_RELEARNING_STEPS)
 
         this.installEssentialCapabilities(ctx)
@@ -166,12 +144,12 @@ export class LearningService extends Service {
         })
 
         ctx.inject(['sessionProjections'], async (scope: Context) => {
-            this.projection = await scope.sessionProjections.register(dvlLearningProjection)
+            this.projection = await scope.sessionProjections.register(dvsLearningProjection)
         })
 
         // 创作子代理首次开步前，把归属写进它自己的日志，使其冷恢复时不必依赖父会话仍然在线
         ctx.on('agent/pre-step', async ({agent}, next) => {
-            if (agent.session.header.origin !== 'subagent' || this.getCurrentSessionDvlLearningState(agent).delegatedFrom !== null) return next()
+            if (agent.session.header.origin !== 'subagent' || this.getCurrentSessionDvsLearningState(agent).delegatedFrom !== null) return next()
 
             const root = this.learningRootOf(agent)
             if (root !== null) {
@@ -189,7 +167,7 @@ export class LearningService extends Service {
             // 无agent或非根学习会话或放弃，则early ret
             if (agent === undefined || this.audienceOf(agent) !== 'root' || context.signal?.aborted === true) return result
 
-            const state = this.getCurrentSessionDvlLearningState(agent)
+            const state = this.getCurrentSessionDvsLearningState(agent)
             const cwd = this.getCurrentSessionCwd(agent)
 
             const snapshot = cwd === null ? {workspaceId: '', learningDirExists: false, activeOutlineId: state.activeOutlineId, outlines: [], currentLesson: null, dueReviews: [], problem: '学习会话没有工作区目录'} satisfies LearningSnapshot : await this.snapshotLearningWorkspaceState(cwd, state.activeOutlineId)
@@ -225,13 +203,13 @@ export class LearningService extends Service {
 
     // ---实用会话状态取得---
 
-    getCurrentSessionDvlLearningState(agent: Agent): SessionDvlLearningState {
+    getCurrentSessionDvsLearningState(agent: Agent): SessionDvsLearningState {
         return this.projection?.stateOf(agent.session) ?? EMPTY_STATE
     }
 
     // 判定会话角色。答疑子会话优先认自己那条记录；子代理一律不算根学习会话
     audienceOf(agent: Agent): LearningAudience {
-        const state = this.getCurrentSessionDvlLearningState(agent)
+        const state = this.getCurrentSessionDvsLearningState(agent)
 
         // 答疑子会话：只读，不推进任何状态
         if (state.tutoredFrom !== null) return 'tutor'
@@ -251,7 +229,7 @@ export class LearningService extends Service {
         const parent = parentId === undefined ? undefined : this.ctx.get('agents')?.get(parentId)
         if (parent === undefined || parent.session.header.origin === 'subagent') return null
 
-        return this.getCurrentSessionDvlLearningState(parent).entered ? parent : null
+        return this.getCurrentSessionDvsLearningState(parent).entered ? parent : null
     }
 
     getCurrentSessionCwd(agent: Agent): string | null {
@@ -261,7 +239,7 @@ export class LearningService extends Service {
     // ---实用会话方法---
 
     async enterVibeLearning(agent: Agent, bootMsg: string): Promise<boolean> {
-        if (this.getCurrentSessionDvlLearningState(agent).entered) return false
+        if (this.getCurrentSessionDvsLearningState(agent).entered) return false
 
         const cwd = this.getCurrentSessionCwd(agent)
         if (cwd === null) throw new Error('进入氛围学习需要会话有工作区目录')
@@ -294,7 +272,7 @@ export class LearningService extends Service {
         const inherited = source?.model.current()
         if (inherited !== undefined && agent.model.current() === undefined) agent.model.select(inherited)
 
-        const active = this.getCurrentSessionDvlLearningState(agent).activeOutlineId
+        const active = this.getCurrentSessionDvsLearningState(agent).activeOutlineId
         const activate = outline !== null && active !== outline.id && (active === null ? outline.mode !== 'keep' : outline.mode === 'switch')
         if (activate) await this.changeCurrentSessionOutline(agent, outline.id)
 
@@ -306,7 +284,7 @@ export class LearningService extends Service {
 
         const instruction = await build({activeOutlineId: activate ? outline.id : active, activated: activate, knowsOutline})
 
-        if (this.getCurrentSessionDvlLearningState(agent).entered) this.notify(agent, summary, instruction)
+        if (this.getCurrentSessionDvsLearningState(agent).entered) this.notify(agent, summary, instruction)
         else await this.enterVibeLearning(agent, instruction)
 
         this.ctx.logger.info(`学习面板向会话 ${sessionId} 投递意图：${summary}`)
@@ -315,17 +293,17 @@ export class LearningService extends Service {
     // 从主学习会话分出一个答疑会话：用户作答课件时主会话被 present_artifact 占着，没处提问
     // 它刻意建成普通会话而不是子智能体：origin: 'subagent' 会让宿主按只读子智能体渲染，
     // 连输入框都不给，用户根本没法提问。故只写 parentSession 记谱系，不设 origin、
-    // 不挂 live parent，工具权限改由 dvlLearning 投影的 tutoredFrom 单独收紧
+    // 不挂 live parent，工具权限改由 dvsLearning 投影的 tutoredFrom 单独收紧
     async openTutorSession(parentSessionId: string): Promise<{sessionId: string} | null> {
         const agents = this.ctx.get('agents')
         // 失败一律抛出具体原因：返回 null 的话前端只能显示「没反应」，用户无从判断卡在哪
-        if (agents === undefined) throw new Error('DVL：宿主没有 agents 服务，无法新建答疑会话')
+        if (agents === undefined) throw new Error('DVS：宿主没有 agents 服务，无法新建答疑会话')
 
         const parent = agents.get(brandSessionId(parentSessionId))
-        if (parent === undefined) throw new Error(`DVL：学习会话 ${parentSessionId} 当前不在线，无法从它分出答疑会话`)
+        if (parent === undefined) throw new Error(`DVS：学习会话 ${parentSessionId} 当前不在线，无法从它分出答疑会话`)
 
         const cwd = this.getCurrentSessionCwd(parent)
-        if (cwd === null) throw new Error('DVL：该学习会话没有工作区目录，无法新建答疑会话')
+        if (cwd === null) throw new Error('DVS：该学习会话没有工作区目录，无法新建答疑会话')
 
         // 同一父会话已有答疑会话就不重复开：用户多半是又点了一次
         // 但只认「不是子智能体」的那种：早先把答疑会话建成了 origin: 'subagent'，
@@ -333,10 +311,10 @@ export class LearningService extends Service {
         for (const existing of agents?.list() ?? []) {
             if (existing.session.header.parentSession !== brandSessionId(parentSessionId)) continue
             if (existing.session.header.origin === 'subagent') continue
-            if (this.getCurrentSessionDvlLearningState(existing).tutoredFrom !== null) return {sessionId: String(existing.id)}
+            if (this.getCurrentSessionDvsLearningState(existing).tutoredFrom !== null) return {sessionId: String(existing.id)}
         }
 
-        const state = this.getCurrentSessionDvlLearningState(parent)
+        const state = this.getCurrentSessionDvsLearningState(parent)
         const outlineId = state.activeOutlineId
         const outline = outlineId === null ? null : await this.outlinesFor(cwd).read(outlineId).catch(() => null)
 
@@ -356,6 +334,9 @@ export class LearningService extends Service {
             '用户此刻正在课件里作答，随时可能就某道题或某个概念提问。直接回答，不要推进任何教学状态。',
         ].filter(line => line.length > 0).join('\n')
 
+        // 这段情境必须真的投递出去：答疑会话只拿得到 TUTOR_GUIDE，大纲与当前课只能由此告知
+        this.notify(opened.agent, '答疑会话已就绪', context)
+
         this.ctx.logger.info(`已为主学习会话 ${parentSessionId} 开出答疑会话 ${String(opened.agent.id)}`)
         return {sessionId: String(opened.agent.id)}
     }
@@ -363,12 +344,12 @@ export class LearningService extends Service {
     // 查主会话是否已有答疑会话，有就返回其 id（供前端复用，不再重复建）
     findTutorSession(rootSessionId: string): string | null {
         const agents = this.ctx.get('agents')
-        if (agents === undefined) throw new Error('DVL：宿主没有 agents 服务，无法查询答疑会话')
+        if (agents === undefined) throw new Error('DVS：宿主没有 agents 服务，无法查询答疑会话')
 
         for (const existing of agents.list()) {
             if (existing.session.header.parentSession !== brandSessionId(rootSessionId)) continue
             if (existing.session.header.origin === 'subagent') continue
-            if (this.getCurrentSessionDvlLearningState(existing).tutoredFrom !== null) return String(existing.id)
+            if (this.getCurrentSessionDvsLearningState(existing).tutoredFrom !== null) return String(existing.id)
         }
 
         return null
@@ -379,7 +360,7 @@ export class LearningService extends Service {
     // side chat 的线程则由 better-sidebar 建好后送过来登记
     async markTutorSession(tutorSessionId: string, rootSessionId: string): Promise<boolean> {
         const agents = this.ctx.get('agents')
-        if (agents === undefined) throw new Error('DVL：宿主没有 agents 服务，无法登记答疑会话')
+        if (agents === undefined) throw new Error('DVS：宿主没有 agents 服务，无法登记答疑会话')
 
         // 两条路都得走：agents.get 只查活跃注册表，而 side chat 的线程可能是冷恢复的
         // （它自己取父会话时也是「先查活跃，再走 sessionController.resolveAgent」）
@@ -390,9 +371,9 @@ export class LearningService extends Service {
             tutor = resolved?.agent
         }
 
-        if (tutor === undefined) throw new Error(`DVL：答疑会话 ${tutorSessionId} 不在线，无法登记`)
+        if (tutor === undefined) throw new Error(`DVS：答疑会话 ${tutorSessionId} 不在线，无法登记`)
 
-        if (this.getCurrentSessionDvlLearningState(tutor).tutoredFrom === null) recordLearningTutorToSession(tutor.session, rootSessionId)
+        if (this.getCurrentSessionDvsLearningState(tutor).tutoredFrom === null) recordLearningTutorToSession(tutor.session, rootSessionId)
 
         const root = agents.get(brandSessionId(rootSessionId))
         const inherited = root?.model.current()
@@ -723,46 +704,7 @@ export class LearningService extends Service {
 
     // 一个金方法：Present（现在只限InBand。会独占“InBand权”）。Direct不算Present也不独占。PresentOutcome不是RunOutcome。Present绑Call生命周期
     async presentArtifact(agent: Agent, kind: ArtifactKind, path: string, callId: string, signal: AbortSignal, runId?: string): Promise<{outcome: PresentOutcome; descriptor?: ArtifactRunDescriptor}> {
-        const cwd = this.getCurrentSessionCwd(agent)
-        if (cwd === null) return {outcome: {outcome: 'error', detail: '当前会话没有工作区目录'}}
-
-        let reserved = false
-        try {
-            const target = this.filesFor(cwd).validateArtifactPath(kind, path)
-            const artifact: ArtifactRef = {cwd, ...target}
-
-            this.inBandPresentations.reserve(callId, String(agent.id))
-            reserved = true
-
-            const run = await this.runs.obtain(artifact, {namespace: 'dsh-tool-call', value: callId}, runId)
-            const descriptor = await this.describeRun(run)
-            this.inBandPresentations.attach(callId, run)
-
-            this.ctx.logger.info(`会话 ${String(agent.id)} 开始呈现 ${kind}/${run.artifactId}，Run ${run.runId}`)
-            this.publishLearning(cwd)
-
-            try {
-                const waited = await this.runs.wait(run, {signal, timeoutMs: clampPresentTimeout(this.config.presentTimeoutMs)})
-
-                if (waited === 'timed-out') return {outcome: {outcome: 'timed-out', runId: run.runId}, descriptor}
-
-                if (waited === 'interrupted') return {outcome: {outcome: 'interrupted', runId: run.runId}, descriptor}
-
-                return {outcome: presentOutcomeOf(run.runId, waited), descriptor}
-            } finally {
-                this.ctx.logger.info(`会话 ${String(agent.id)} 结束呈现 Run ${run.runId}`)
-                this.inBandPresentations.release(callId)
-
-                reserved = false
-
-                this.publishLearning(cwd)
-            }
-        } catch (error: unknown) {
-            if (reserved) this.inBandPresentations.release(callId)
-
-            this.ctx.logger.warn(`会话 ${String(agent.id)} 呈现工件失败：${errorText(error)}`)
-            return {outcome: {outcome: 'error', detail: errorText(error)}}
-        }
+        return presentInBand({runs: this.runs, presentations: this.inBandPresentations, files: cwd => this.filesFor(cwd), describe: run => this.describeRun(run), changed: cwd => this.publishLearning(cwd), log: this.ctx.logger}, {sessionId: String(agent.id), cwd: this.getCurrentSessionCwd(agent), kind, path, callId, signal, timeoutMs: this.config.presentTimeoutMs, ...(runId === undefined ? {} : {runId})})
     }
 
     // 当前进行中的
@@ -809,92 +751,27 @@ export class LearningService extends Service {
 
     // 只读预览 URL 带本进程签发的凭证，工件页面不依赖 Dsh 的 cookie 鉴权
     getArtifactUrl(cwd: string, kind: ArtifactKind, artifactId: string): string {
-        recordWorkspaceHashIdByGeneratingItFromItsCwd(cwd)
-        const workspaceId = generateWorkspaceHashIdOf(cwd)
-        return `${DVL_SERVER_ROUTE_PREFIX}/${workspaceId}/${ARTIFACT_CATEGORY_BY_KIND[kind]}/${artifactId}/index.html?k=${this.previewKeyOf(workspaceId, kind, artifactId)}`
+        return this.previews.artifactUrl(cwd, kind, artifactId)
     }
 
     // Run 页面以不可猜的 runId 本身作为凭证
     getRunUrl(cwd: string, kind: ArtifactKind, artifactId: string, runId: string): string {
-        recordWorkspaceHashIdByGeneratingItFromItsCwd(cwd)
-        return `${DVL_SERVER_ROUTE_PREFIX}/${generateWorkspaceHashIdOf(cwd)}/${ARTIFACT_CATEGORY_BY_KIND[kind]}/${artifactId}/runs/${runId}/index.html`
+        return this.previews.runUrl(cwd, kind, artifactId, runId)
     }
 
     previewKeyOf(workspaceId: string, kind: ArtifactKind, artifactId: string): string {
-        return createHmac('sha256', this.previewSecret).update(`${workspaceId}/${kind}/${artifactId}`).digest('hex').slice(0, 32)
+        return this.previews.keyOf(workspaceId, kind, artifactId)
     }
 
     verifyPreviewKey(workspaceId: string, kind: ArtifactKind, artifactId: string, key: string): boolean {
-        const expected = Buffer.from(this.previewKeyOf(workspaceId, kind, artifactId))
-        const actual = Buffer.from(key)
-        return actual.length === expected.length && timingSafeEqual(actual, expected)
+        return this.previews.verify(workspaceId, kind, artifactId, key)
     }
 
     // ---剩余金典会话内容---
 
     // 拍摄快照，用于Turn钩子注入最新
     async snapshotLearningWorkspaceState(cwd: string, activeOutlineId: string | null): Promise<LearningSnapshot> {
-        recordWorkspaceHashIdByGeneratingItFromItsCwd(cwd)
-
-        const exists = await this.filesFor(cwd).currentIsLearningWorkspace()
-        if (!exists) return {workspaceId: generateWorkspaceHashIdOf(cwd), learningDirExists: false, activeOutlineId, outlines: [], currentLesson: null, dueReviews: [], problem: '学习工作区目录不存在'} // 两回啊两回门禁
-
-        try {
-            const outlines = await this.listOutlines(cwd)
-
-            const active = outlines.find(outline => outline.id === activeOutlineId) ?? null
-            if (activeOutlineId !== null && active === null) throw new Error(`当前会话激活的纲目不存在：${activeOutlineId}`)
-
-            const lesson = active?.workflow.currentLessonId === null || active?.workflow.currentLessonId === undefined ? null : findOutlineLesson(active, active.workflow.currentLessonId)
-            const plans = await this.reviewPlansFor(cwd).list()
-
-            const titles = new Map<string, string>()
-            for (const outline of outlines) {
-                const pending = [...outline.tree]
-                while (pending.length > 0) {
-                    const node = pending.pop() as OutlineNode
-                    // 课程也可以带子节点（分叉出去的后续课时），它的孩子同样要收
-                    if (node.kind === 'group') pending.push(...node.children)
-                    else {
-                        titles.set(node.id, node.title)
-                        if (node.children !== undefined) pending.push(...node.children)
-                    }
-                }
-            }
-
-            const planById = new Map(plans.map(plan => [plan.id, plan]))
-
-            const dueReviews = plans.flatMap(plan => {
-                const active = plan.rounds.find(round => round.state === 'active')
-                const dueAt = String(plan.card.due)
-                return active === undefined && Date.parse(dueAt) <= Date.now() ? [{planId: plan.id, lessonId: plan.lessonId, lessonTitle: titles.get(plan.lessonId) ?? plan.lessonId, dueAt}] : []
-            }).sort((left, right) => left.dueAt.localeCompare(right.dueAt))
-
-            const currentLesson = active !== null && lesson?.kind === 'lesson' && (active.workflow.phase === 'learning' || active.workflow.phase === 'qa') ? {id: lesson.id, title: lesson.title, phase: active.workflow.phase} : null
-
-            // 停在 qa 就等于「批改完了、正等用户决定下一步」：昆时点名，避免模型写完一段就收尾
-            // 只要还留在 qa，这条提醒就一直在，直到它调 ask_next_step 或推进 Workflow
-            const lessonAwaitingChoice = active !== null && active.workflow.phase === 'qa' && lesson?.kind === 'lesson' ? lesson.title : undefined
-
-            const visibleDueReviews = activeOutlineId === null ? dueReviews : dueReviews.filter(review => planById.get(review.planId)?.outlineId === activeOutlineId)
-
-            const dueReviewCountByOutline = new Map<string, number>()
-            for (const review of dueReviews) {
-                const outlineId = planById.get(review.planId)?.outlineId
-                if (outlineId !== undefined) dueReviewCountByOutline.set(outlineId, (dueReviewCountByOutline.get(outlineId) ?? 0) + 1)
-            }
-
-            const snapshotOutlines = outlines.map(outline => ({id: outline.id, title: outline.title, phase: outline.workflow.phase, dueReviewCount: dueReviewCountByOutline.get(outline.id) ?? 0}))
-
-            // 分组里所有课程都学完，就该提议一次小测；提议过的分组记进 quizzedGroupIds，不再重复
-            // 刚学完的那节课还停在本组时先不提醒：批改正文和 ask_next_step 正在走，别把两个选择挤在同一回合
-            const finishedGroups = active === null ? [] : finishedGroupsAwaitingQuiz(active).filter(group => lesson === null || group.id !== parentGroupIdOf(active, lesson.id))
-            const groupQuizCues = finishedGroups.map(group => ({groupId: group.id, groupTitle: group.title, lessonTitles: groupLessonTitles(group)}))
-
-            return {workspaceId: generateWorkspaceHashIdOf(cwd), learningDirExists: true, activeOutlineId, outlines: snapshotOutlines, currentLesson, dueReviews: visibleDueReviews, ...(lessonAwaitingChoice === undefined ? {} : {lessonAwaitingChoice}), ...(groupQuizCues.length === 0 ? {} : {groupQuizCues})}
-        } catch (error: unknown) {
-            return {workspaceId: generateWorkspaceHashIdOf(cwd), learningDirExists: true, activeOutlineId, outlines: [], currentLesson: null, dueReviews: [], problem: errorText(error)}
-        }
+        return snapshotLearningWorkspaceState({files: (path: string) => this.filesFor(path), outlines: (path: string) => this.outlinesFor(path), reviewPlans: (path: string) => this.reviewPlansFor(path)}, cwd, activeOutlineId)
     }
 
     // ---通知前端---

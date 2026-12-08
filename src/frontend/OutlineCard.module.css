@@ -1,8 +1,11 @@
 /* 仅限 Token —— 不使用具体颜色值 */
 
+/* 宽度不随内容缩水：头部工具区挤的时候，先让别的卡收，别把纲目挤成一条 */
 .card {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
+  min-width: 168px;
   max-height: 320px;
   border: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
   border-radius: 12px;

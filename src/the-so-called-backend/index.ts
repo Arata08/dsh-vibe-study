@@ -1,4 +1,4 @@
-// DVL HTTP：无状态工件页面、Run 终局、前端查询和意图投递
+// DVS HTTP：无状态工件页面、Run 终局、前端查询和意图投递
 
 import type {IncomingMessage, ServerResponse} from 'node:http'
 import type {Context} from '@deepseek-ai/cordis'
@@ -6,12 +6,12 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {LearningService} from '../core/index.ts'
 import type {DataChange, DataResetSignal} from '../core/data-change-bus.ts'
-import {isLearningWorkspace, isValidArtifactId, isValidRunId, LEARNING_DIR} from '../core/files.ts'
+import {isLearningWorkspace, isValidArtifactId, isValidRunId} from '../core/files.ts'
 import {generateWorkspaceHashIdOf} from '../util/identifiers.ts'
-import {findOutlineLesson, outlineArtifactIds} from '../core/outline.ts'
+import {outlineArtifactIds} from '../core/outline.ts'
 import {artifactKindOf} from '../shared/artifacts.ts'
 import type {AbortRunRequest, DeleteLearningEntityRequest, DirectRunRequest, InbandPresentRequest, LearningDataDto} from '../shared/api.ts'
-import {CORDIS_EFFECT_BACKEND_ROUTES, DVL_SERVER_ROUTE_PREFIX} from '../shared/constants.ts'
+import {CORDIS_EFFECT_BACKEND_ROUTES, DVS_SERVER_ROUTE_PREFIX} from '../shared/constants.ts'
 import {dueReviewSessionTitle, ownerOutlineIdOf, presentSessionTitle, renderDueReviewInstruction, renderPresentInstruction, resolveArtifactOwner, type PanelSessionContext} from '../core/panel-intent.ts'
 import type {NoteAccess} from '../shared/model.ts'
 import {getWorkspaceCwdOrNullByItsHashId, recordWorkspaceHashIdByGeneratingItFromItsCwd} from './workspace-hash-id-related.ts'
@@ -28,10 +28,10 @@ const ARTIFACT_ID = '[a-f0-9]{16}'
 const RUN_ACTION_PATTERN = new RegExp(`^/learning/([a-f0-9]{12})/(lessons|reviews|quizzes)/(${ARTIFACT_ID})/runs/([a-z0-9_-]{1,128})/(submit|abort)$`, 'iu')
 const RUN_PAGE_PATTERN = new RegExp(`^/learning/([a-f0-9]{12})/(lessons|reviews|quizzes)/(${ARTIFACT_ID})/runs/([a-z0-9_-]{1,128})/index\\.html$`, 'iu')
 const PREVIEW_PATTERN = new RegExp(`^/learning/([a-f0-9]{12})/(lessons|reviews|quizzes)/(${ARTIFACT_ID})/index\\.html$`, 'iu')
-const THEME_CSS = `:root { --dvl-font: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
-body.dvl-artifact { font-family: var(--dvl-font); margin: 0; line-height: 1.6; }`
+const THEME_CSS = `:root { --dvs-font: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+body.dvs-artifact { font-family: var(--dvs-font); margin: 0; line-height: 1.6; }`
 const BRIDGE_JS = `(function () {
-    window.DVL = {submit: function (payload) {
+    window.DVS = {submit: function (payload) {
         return fetch("./submit", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload === undefined ? null : payload)}).then(function (response) { return response.json() })
     }}
     // 右键引用：课件跑在不透明源里，宿主读不到它的选区，故由这一页自己把选中的文字送回父窗口
@@ -70,7 +70,7 @@ const BRIDGE_JS = `(function () {
             navigator.clipboard.writeText(text)
         })
         addItem("引用到右侧追问", function () {
-            window.parent.postMessage({source: "dvl-artifact", type: "quote", text: text}, "*")
+            window.parent.postMessage({source: "dvs-artifact", type: "quote", text: text}, "*")
         })
         document.body.appendChild(box)
         var rect = box.getBoundingClientRect()
@@ -175,7 +175,7 @@ export function installLearningRoutes(ctx: Context, learning: LearningService): 
         const connection = ctx.get('connection')
         const rejection = connection === undefined ? fallbackRejection(req) : connection.requestRejection(req)
         if (rejection !== undefined) return rejection
-        return req.method === 'POST' && headerOf(req, 'x-dvl') !== '1' ? 403 : undefined
+        return req.method === 'POST' && headerOf(req, 'x-dvs') !== '1' ? 403 : undefined
     }
 
     // 核心处理。伟大的“无状态随时斥候”
@@ -445,7 +445,7 @@ export function installLearningRoutes(ctx: Context, learning: LearningService): 
     }
 
     // 总入口点和兜底
-    ctx.effect(() => ctx.webServer.register({kind: 'prefix', path: DVL_SERVER_ROUTE_PREFIX, handler: (req, res) => {
+    ctx.effect(() => ctx.webServer.register({kind: 'prefix', path: DVS_SERVER_ROUTE_PREFIX, handler: (req, res) => {
         void handle(req, res).catch((error: unknown) => {
             ctx.logger.warn(`学习路由处理失败：${error instanceof Error ? error.message : String(error)}`)
             if (!res.headersSent) sendJson(res, 500, {error: error instanceof Error ? error.message : String(error)})

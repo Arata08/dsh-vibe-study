@@ -4,21 +4,21 @@ import {z} from 'zod'
 import {appendPluginRecord, pluginRecordOf, type Session, type SessionEvent} from '@deepseek-ai/dsh-session'
 
 // 采用 DSH 的插件记录（带 ignorable 标记的 `plugin:` 命名空间事件）：不认识它的构建会保留并跳过，卸载本插件也不会让会话无法加载
-const ENTER = 'plugin:dsh-vibe-learning/enter'
-const CHANGE_OUTLINE = 'plugin:dsh-vibe-learning/change-outline'
-const DELEGATE = 'plugin:dsh-vibe-learning/delegate'
-const TUTOR = 'plugin:dsh-vibe-learning/tutor'
+const ENTER = 'plugin:dsh-vibe-study/enter'
+const CHANGE_OUTLINE = 'plugin:dsh-vibe-study/change-outline'
+const DELEGATE = 'plugin:dsh-vibe-study/delegate'
+const TUTOR = 'plugin:dsh-vibe-study/tutor'
 
 declare module '@deepseek-ai/dsh-session/types' {
     interface PluginRecordMap {
         /** 本会话进入氛围学习 */
-        'plugin:dsh-vibe-learning/enter': Record<string, never>
+        'plugin:dsh-vibe-study/enter': Record<string, never>
         /** 本会话激活纲目的切换，null 表示明确没有激活纲目 */
-        'plugin:dsh-vibe-learning/change-outline': {readonly outlineId: string | null}
+        'plugin:dsh-vibe-study/change-outline': {readonly outlineId: string | null}
         /** 本会话是某个学习会话派出的子代理，只负责创作工件 */
-        'plugin:dsh-vibe-learning/delegate': {readonly rootSessionId: string}
+        'plugin:dsh-vibe-study/delegate': {readonly rootSessionId: string}
         /** 本会话是从某个学习会话分出来的只读答疑子会话 */
-        'plugin:dsh-vibe-learning/tutor': {readonly rootSessionId: string}
+        'plugin:dsh-vibe-study/tutor': {readonly rootSessionId: string}
     }
 }
 

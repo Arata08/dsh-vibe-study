@@ -43,6 +43,9 @@ coverage/
 .DS_Store
 Thumbs.db
 
+# 学习数据（本地生成，不入库）
+.dsh/
+
 # Temporary files
 *.tmp
 *.temp

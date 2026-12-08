@@ -1,4 +1,4 @@
-// DVL 浏览器端 slot 契约：定义学习入口与两张浮动卡片注入的业务接口，组件只通过 store 与回调访问业务数据
+// DVS 浏览器端 slot 契约：定义学习入口与两张浮动卡片注入的业务接口，组件只通过 store 与回调访问业务数据
 
 import type {PropsRuntime, PropsStore, InjectFace, PropsLocale, HostObservable} from '@deepseek-ai/dsh-client-ui-slots'
 import type {SessionId} from '@deepseek-ai/dsh-session/types'
@@ -10,11 +10,11 @@ import type {ArtifactCategory} from '../shared/artifacts.ts'
 import type {ArtifactRunDescriptor, InbandPresentResult, PanelOutlineMode, PendingInteractionDto} from '../shared/api.ts'
 import {CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL, CORDIS_SLOT_INPUT_DOCK} from '../shared/constants.ts'
 import type {NoteAccess} from '../shared/model.ts'
-import type {createDvlViewStore} from './stores.ts'
+import type {createDvsViewStore} from './stores.ts'
 import type {LearningDomain, NotesDomain} from './state.ts'
 
 // 插件拥有的文案 namespace，对应 locales.ts
-type NS = 'vibeLearning'
+type NS = 'vibeStudy'
 
 // 笔记相关写操作
 export interface NotesActions {
@@ -42,7 +42,7 @@ export interface LearningApi {
 }
 
 // 组件使用的共享 store 类型
-export type DvlViewStore = ReturnType<typeof createDvlViewStore>
+export type DvsViewStore = ReturnType<typeof createDvsViewStore>
 
 // 学习域数据源 snapshot
 export interface LearningSourceSnapshot {
@@ -82,16 +82,16 @@ export interface OutlineTreeLabels {
 }
 
 // 学习视图完整 props
-export type LearningViewProps = PropsRuntime<typeof CORDIS_SLOT_CONVERSATION_VIEW> & PropsStore<DvlViewStore> & InjectFace<LearningViewInject> & PropsLocale<NS>
+export type LearningViewProps = PropsRuntime<typeof CORDIS_SLOT_CONVERSATION_VIEW> & PropsStore<DvsViewStore> & InjectFace<LearningViewInject> & PropsLocale<NS>
 
 // 纲目浮动卡片注入接口，学习域数据通过 hooks 提供
 export interface OutlineCardInject {}
 
 // 纲目浮动卡片完整 props
-export type OutlineCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvlViewStore> & InjectFace<{readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
+export type OutlineCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvsViewStore> & InjectFace<{readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
 
 // 课件提醒卡片完整 props：与纲目卡同区、同样只读学习域快照
-export type ArtifactPresentationCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvlViewStore> & InjectFace<{readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
+export type ArtifactPresentationCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvsViewStore> & InjectFace<{readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
 
 // 到期复习提醒卡：与课件提醒卡同区，同样只读学习域快照，另需一份能投递复习的 API
 export interface ReviewDueCardInject {
@@ -107,7 +107,7 @@ export interface NotesCardInject {
 }
 
 // 笔记浮动卡片完整 props
-export type NotesCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvlViewStore> & InjectFace<{readonly card: NotesCardInject, readonly hooks: {readonly notes: HostObservable<NotesSourceSnapshot>}}> & PropsLocale<NS>
+export type NotesCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvsViewStore> & InjectFace<{readonly card: NotesCardInject, readonly hooks: {readonly notes: HostObservable<NotesSourceSnapshot>}}> & PropsLocale<NS>
 
 // 学习交互卡片：挂在输入框上方的常驻区，不遮挡回复
 // 组件本身拿不到 sessionId（owner props 只有 session/input），故由 inject 闭包把它带进来

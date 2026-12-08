@@ -1,7 +1,10 @@
 {
-  "name": "dsh-vibe-learning",
-  "version": "0.5.2",
-  "description": "Vibe Learning，DeepSeek Harness 的一款氛围学习插件",
+  "name": "dsh-vibe-study",
+  "version": "2.0.0",
+  "description": "Vibe Study，DeepSeek Harness 的一款氛围学习插件",
+  "repository": {"type": "git", "url": "git+https://github.com/Arata08/dsh-tree-learning.git"},
+  "homepage": "https://github.com/Arata08/dsh-tree-learning#readme",
+  "bugs": {"url": "https://github.com/Arata08/dsh-tree-learning/issues"},
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -18,7 +21,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p src/frontend/tsconfig.json && tsdown",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p src/frontend/tsconfig.json --noEmit",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "prepare": "pnpm build"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.1",

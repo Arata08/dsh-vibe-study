@@ -181,11 +181,6 @@ export class LearningFiles {
         await mkdir(this.root, {recursive: true})
     }
 
-    // 未被使用？！
-    async confirmLearningWorkspace(): Promise<void> {
-        if (!await this.currentIsLearningWorkspace()) throw new Error(`学习工作区目录不存在：${this.root}`)
-    }
-
     validateArtifactPath(kind: ArtifactKind, path: string): ArtifactTarget {
         const absolute = resolve(path)
         const category = resolve(this.artifactCategoryDir(kind))

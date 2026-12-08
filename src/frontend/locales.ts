@@ -1,4 +1,4 @@
-export const NS = 'vibeLearning'
+export const NS = 'vibeStudy'
 
 export type VibeLearningKey =
   | 'view.label'
@@ -105,13 +105,13 @@ export type VibeLearningKey =
   | 'card.present.kind.review'
   | 'card.present.kind.quiz'
   | 'card.review.title'
-  | 'card.review.due'
+  | 'card.review.overdue'
   | 'card.review.start'
   | 'card.review.failed'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
-    vibeLearning: VibeLearningKey
+    vibeStudy: VibeLearningKey
   }
 }
 
@@ -220,7 +220,7 @@ export const zh: Record<VibeLearningKey, string> = {
   'card.present.kind.review': '复习',
   'card.present.kind.quiz': '小测',
   'card.review.title': '该复习了',
-  'card.review.due': '已到期 · 点此开始',
+  'card.review.overdue': '已到期 {hours} 小时',
   'card.review.start': '开始',
   'card.review.failed': '没能开始这次复习',
 }
@@ -331,7 +331,7 @@ export const en: Record<VibeLearningKey, string> = {
   'card.present.kind.review': 'Review',
   'card.present.kind.quiz': 'Quiz',
   'card.review.title': 'Review due',
-  'card.review.due': 'Due now · click to start',
+  'card.review.overdue': 'Overdue by {hours}h',
   'card.review.start': 'Start',
   'card.review.failed': 'Could not start the review',
 }

@@ -1,9 +1,9 @@
-# DVL 组合包入口，由 DSH 配置档案挂载已安装的正式构建产物
+# DVS 组合包入口，由 DSH 配置档案挂载已安装的正式构建产物
 - insert:
-    - id: dsh-vibe-learning
-      name: dsh-vibe-learning
+    - id: dsh-vibe-study
+      name: dsh-vibe-study
 
-# 需要看 DVL 的关键日志时取消注释（需另行安装 @deepseek-ai/cordis-plugin-logger-console）
+# 需要看 DVS 的关键日志时取消注释（需另行安装 @deepseek-ai/cordis-plugin-logger-console）
 # levels.default：1 只看错误，2 含信息与警告，3 含调试
 #- insert:
 #    - id: logger-console

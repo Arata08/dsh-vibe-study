@@ -1,4 +1,4 @@
-# Vibe Learning · 为 DeepSeek Harness 打造的氛围学习插件
+# Vibe Study · 为 DeepSeek Harness 打造的氛围学习插件
 
 一句话：让 AI 在会话里当一个真正的助教——和你共建学习大纲、按节上课、批改作业、安排间隔复习，而它只负责教学，插件负责把事实存好。
 
@@ -8,7 +8,7 @@
 
 普通聊天式学习有三个硬伤：聊完就忘、进度只存在上下文里、课程本身没法交互。
 
-Vibe Learning（下称 DVL）把这三件事落到文件上：
+Vibe Study（下称 DVS）把这三件事落到文件上：
 
 - **大纲是一棵持久化的树**，进度存在工作区里，换会话、开新窗口都接得上
 - **每一课是一个自含的 HTML 工件**，可以有图、有动画、有即时判定的小题
@@ -17,11 +17,13 @@ Vibe Learning（下称 DVL）把这三件事落到文件上：
 ## 安装
 
 ```sh
-dsh plugin --profile web add dsh-vibe-learning
+dsh plugin --profile web add dsh-vibe-study
 dsh web
 ```
 
 要求 DeepSeek Harness `>=0.2.2-alpha.2 <0.3.0`、Node `>=24.9.0`。
+
+从 git 直接装也可以，但 `lib/` 不进仓库，必须先 `pnpm install && pnpm build` 才有产物；`prepare` 脚本会在安装时自动补这一步。
 
 ## 使用
 
@@ -39,7 +41,7 @@ dsh web
 /learn 我想系统学一遍线性代数
 ```
 
-只有执行过 `/learn`，本会话才算进入氛围学习。未进入时插件只会在系统提示词里留一行提醒，模型照常做别的事，拿不到任何 DVL 工具。
+只有执行过 `/learn`，本会话才算进入氛围学习。未进入时插件只会在系统提示词里留一行提醒，模型照常做别的事，拿不到任何 DVS 工具。
 
 再次执行 `/learn` 不会重复进入，只会告诉你当前激活的大纲是哪个。
 
@@ -99,17 +101,17 @@ dsh web
         └── feedback.json            批改载荷
 ```
 
-笔记单独放：`~/.dsh-vibe-learning/notes.json`（可用 `dataDir` 改）。
+笔记单独放：`~/.dsh-vibe-study/notes.json`（可用 `dataDir` 改）。
 
 删掉 `.dsh/learning` 就等于把这门课彻底清空，不会波及工作区里的其他文件。
 
 ## 配置
 
-在 DSH 配置档案里给 `dsh-vibe-learning` 传配置项即可，全部有默认值：
+在 DSH 配置档案里给 `dsh-vibe-study` 传配置项即可，全部有默认值：
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `dataDir` | `~/.dsh-vibe-learning` | 笔记库所在目录 |
+| `dataDir` | `~/.dsh-vibe-study` | 笔记库所在目录 |
 | `presentTimeoutMs` | `1500000`（25 分钟） | 单次呈现最多等多久。会被强制裁到 25 分钟，因为宿主对单次工具调用有 30 分钟上限，留 5 分钟收尾 |
 | `delegationToolNames` | `subagent`、`subagent_fork`、`subagent_oar`、`ralph`、`spawn_teammate` | 创作子代理不许调用的派工工具名 |
 | `reviewLearningSteps` | `['30m', '1h']` | FSRS 短期学习步。默认值刻意避开了 ts-fsrs 自带的 1m/10m——那会让刚学完的课几分钟后就到期 |
@@ -138,7 +140,9 @@ pnpm build        # tsc + tsc + tsdown（前端打成一个 lib/client.js）
 pnpm smoke        # 冒烟脚本，跑在 lib 构建产物上
 ```
 
-注意 `lib/` 在 `.gitignore` 里。从 git 直接装必须先在本地 build，否则拿到的是空产物。
+注意 `lib/` 在 `.gitignore` 里。从 git 直接装必须先在本地 build，否则拿到的是空产物；`prepare` 脚本会在安装时自动补这一步。
+
+CI 跑的就是上面三条（`.github/workflows/ci.yml`，Node 24），因为 `lib/` 不进仓库，构建与冒烟必须在同一次任务里连着跑。
 
 架构、模块职责、关键流程、数据模型、HTTP 契约，都在 [docs/architecture.md](docs/architecture.md)。
 

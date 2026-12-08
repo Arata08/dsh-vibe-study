@@ -1,6 +1,6 @@
 # 架构
 
-这份文档讲 DVL 内部怎么组织的：分层、模块职责、关键流程、数据模型、HTTP 契约、并发策略。读完应该能直接改代码。
+这份文档讲 DVS 内部怎么组织的：分层、模块职责、关键流程、数据模型、HTTP 契约、并发策略。读完应该能直接改代码。
 
 ## 一、分层
 
@@ -25,7 +25,7 @@ src/
 
 `LearningService`（`src/core/index.ts`）是整个插件的门面与装配器：
 
-- **装配**：在 `installEssentialCapabilities` 里按需注入 `commands`、`skills`、`agents`+`webServer`、`tools`，分别装 `/learn`、course-authoring 技能、HTTP 路由、20 个工具
+- **装配**：在 `installEssentialCapabilities` 里按需注入 `commands`、`skills`、`agents`+`webServer`、`tools`，分别装 `/learn`、course-authoring 技能、HTTP 路由、21 个工具
 - **会话角色判定**：`audienceOf(agent)` 返回 `root` / `author` / `tutor` / `none`
 - **系统提示词分档**：按角色注入 `FULL_GUIDE` / `AUTHOR_GUIDE` / `TUTOR_GUIDE`；未进入学习且不是子代理时注入轻量的 `BOOT_LINE`；无归属的子代理注入空串，完全不打扰
 - **每轮快照**：在 `system-prompt/assemble` 里把工作区事实（大纲、当前课、到期复习、大纲是否被别处改过）渲染成一段文本注入，模型因此不需要靠对话历史猜进度
@@ -45,6 +45,9 @@ src/
 | `core/interaction.ts` | 工具向用户提问的挂起队列与 SSE 广播 |
 | `core/projection.ts` | 会话投影：进入、激活大纲、子代理与答疑归属 |
 | `core/prompt.ts` | 三档提示词正文与快照渲染 |
+| `core/snapshot.ts` | 每轮注入的事实快照：大纲、当前课、到期复习、小测时机 |
+| `core/present.ts` | In-band 呈现的取得、等待、释放与超时裁剪 |
+| `core/preview.ts` | 只读预览钥与工件 URL 的签发与校验 |
 | `core/panel-intent.ts` | 面板发起呈现时，判定工件归属与给模型的情境文本 |
 | `core/data-change-bus.ts` | 数据变更频道，驱动前端失效 |
 
@@ -62,7 +65,7 @@ src/
 
 ## 四、工具矩阵
 
-20 个工具，按角色声明。`when` 条件决定模型能否看见，不是靠提示词劝阻。
+21 个工具，按角色声明。`when` 条件决定模型能否看见，不是靠提示词劝阻。
 
 | 工具 | root | author | tutor | 说明 |
 |---|:-:|:-:|:-:|---|
@@ -73,6 +76,7 @@ src/
 | `update_outline` | ✓ | | | 落盘大纲树，直接写，不弹确认 |
 | `update_outline_artifact_binding` | ✓ | | | 绑定或解绑课时工件 |
 | `update_outline_workflow` | ✓ | | | 迁移根级 Workflow，弹确认 |
+| `mark_group_quizzed` | ✓ | | | 记下已提议过小测的分组，同一分组只提议一次 |
 | `activate_outline` | ✓ | | | 只改本会话的激活大纲 |
 | `ask_next_step` | ✓ | | | 按大纲实况生成选项，问用户往哪走 |
 | `update_review_plan` | ✓ | | | 建计划或结算期次，弹确认 |
@@ -163,9 +167,22 @@ Run 的语义很克制：**目录存在即创建，`outcome.json` 存在即终�
 
 `resolveArtifactOwner` 先判定工件归属（某课、某复习期次、某临时期次、小测、游离），再由 `panel-intent` 拼出给模型的情境文本——告诉它这是什么、进度到哪、该走哪种流程。
 
+### 分组结业与小测
+
+小测没有状态机，只有一条「别重复问」的记账：
+
+1. 一个分组下的主线课时全部学完，快照里出现 `groupQuizCues`，提示模型该提议一次覆盖整组的小测
+2. 模型先问用户要不要做，用户同意才 `allocate_artifact('quiz')` 创作、`present_artifact` 呈现、批改、`save_feedback`
+3. 无论用户接受还是拒绝，最后都调 `mark_group_quizzed` 把分组写进 `workflow.quizzedGroupIds`，同一分组不再重复提议
+4. 刚学完的那节课还停在本组时不提醒：批改正文与 `ask_next_step` 正在走，两个选择不该挤在同一回合
+
+支线课时不影响分组结业——支线是用户自己岔出去的加餐，不该因为没学支线就让分组永远结不了业。
+
 ### 答疑子会话
 
-从课件侧边开出的会话，带父会话上下文，只读只答。`TUTOR_GUIDE` 明确它不能推进任何状态；它拿到的工具也只有三个只读工具。用户若在里面提「给我加个支线课时」，它必须回主会话处理。
+从课件侧边开出的会话，带父会话上下文，只读只答。`TUTOR_GUIDE` 明确它不能推进任何状态；它拿到的工具只有四个只读工具（`get_outline`、`get_run_outcome`、`filter_notes`、`get_note`）。用户若在里面提「给我加个支线课时」，它必须回主会话处理。
+
+它刻意建成普通会话而不是子智能体：`origin: 'subagent'` 会让宿主按只读子智能体渲染，连输入框都不给，用户根本没法提问。故只写 `parentSession` 记谱系，不设 `origin`、不挂 live parent，工具权限改由投影里的 `tutoredFrom` 单独收紧。开出时由主会话把「当前激活大纲、正在学第几课」作为一条 notice 投递给它——它只拿得到 `TUTOR_GUIDE`，这些事实只能由此告知。
 
 ## 七、HTTP 与鉴权
 
@@ -178,7 +195,7 @@ Run 的语义很克制：**目录存在即创建，`outcome.json` 存在即终�
 | `GET /learning/:ws/:类别/:工件/index.html` | 只读预览，需 `?k=` 预览钥 |
 | `GET /learning/:ws/:类别/:工件/runs/:run/index.html` | 可提交的 Run 页 |
 | `POST …/runs/:run/submit`、`…/abort` | 提交与放弃，CORS 对不透明源开放 |
-| `GET /learning/theme.css`、`/learning/bridge.js` | 注入的基础主题与 `window.DVL` 提交桥 |
+| `GET /learning/theme.css`、`/learning/bridge.js` | 注入的基础主题与 `window.DVS` 提交桥 |
 
 工件页一律带 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-popups`，被隔离成不透明源——即使被直接打开，也读不到宿主的 cookie、存储和同源接口。这是刻意用「课件拿不到浏览器存储」换「课件无法越权」。
 
@@ -233,6 +250,7 @@ Run 的语义很克制：**目录存在即创建，`outcome.json` 存在即终�
 ## 十、改代码时要注意
 
 - **别让插件替模型做教学决定**。新功能若涉及「下一步该干什么」，优先做成工具让模型显式调用，而不是在快照里偷偷改状态
+- **快照可以「软性引导」，但不得代劳**。`lessonAwaitingChoice`、`groupQuizCues` 这类提醒，本质是「把事实摆到模型眼前」，它仍然要自己决定问不问、怎么问；一旦快照开始替模型改状态或跳过用户的确认，这条线就越过去了。新增这类字段时请在注释里说明它属于软性引导
 - **新工具要挑角色**。写工具给 `ROOT`，创作工具给 `AUTHORING`，只读给 `READONLY`。给了 `tutor` 写工具，它的「只读只答」定位就没了
 - **返回值要密封**。用 `oneOf` 穷举正常语义，把 `error` 留给机制失败。模型读得懂「用户取消了」，读不懂一个栈回溯
 - **落盘先想幂等**。并发和重启是这个插件的日常，不是边界情况
@@ -246,6 +264,8 @@ pnpm build        # 后端 tsc → 前端 tsc → tsdown 打 lib/client.js
 pnpm smoke        # node scripts/smoke.mjs，跑在 lib 产物上
 ```
 
+CI 跑的就是这三条：`.github/workflows/ci.yml` 在 Node 24 上依次执行 `typecheck`、`build`、`smoke`。因为 `lib/` 不进仓库，构建与冒烟必须在同一次任务里连着跑。
+
 `tsdown.config.ts` 把前端打成一个 CJS 文件，平台模块（`react`、`@deepseek-ai/dsh-client-*` 等）保持外部，其余全部内联——因为模块加载器只认那张冻结的模块表，内联之外的依赖在运行时 `require` 会找不到。CSS Modules 通过一个自定义插件在构建期编译成哈希类名，并按插件注入可幂等的 `<style>` 标签。
 
-`lib/` 在 `.gitignore` 里，所以从 git 直接装必须先 build。
+`lib/` 在 `.gitignore` 里，所以从 git 直接装必须先 build；`prepare` 脚本会在安装时自动补这一步，但它要求本机装好了 devDependencies。

@@ -1,4 +1,4 @@
-// DVL 浏览器端：负责生命周期控制、学习/笔记数据源，以及三个 UI contribution
+// DVS 浏览器端：负责生命周期控制、学习/笔记数据源，以及三个 UI contribution
 
 import type {Context as ClientContext} from '@deepseek-ai/cordis'
 import type {SessionId} from '@deepseek-ai/dsh-session/types'
@@ -19,10 +19,11 @@ import {OutlineCard} from './OutlineCard.tsx'
 import {ReviewDueCard} from './ReviewDueCard.tsx'
 import {InBandPresentArtifactView} from './InBandPresentArtifactView.tsx'
 import {InteractionDialog} from './InteractionDialog.tsx'
-import {createDvlViewStore, idleLearningDomain, idleNotesDomain, idleWorkspaceDomain} from './stores.ts'
+import {createDvsViewStore, idleLearningDomain, idleNotesDomain, idleWorkspaceDomain} from './stores.ts'
 import type {ArtifactCategory} from '../shared/artifacts.ts'
 import type {DataChangeDto, InbandPresentResult} from '../shared/api.ts'
-import {CORDIS_EFFECT_DATA_CHANGE_SUBSCRIBER, CORDIS_EFFECT_DICTIONARIES, CORDIS_EFFECT_LEARNING_DATA_CONTROLLER, CORDIS_EFFECT_LEARNING_VIEW_TAB, CORDIS_EFFECT_LIFECYCLE_CONTROLLER, CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL, CORDIS_SLOT_INPUT_DOCK, CORDIS_SLOT_TOOL_CALL_TOOLVIEW, DVL_INTERACTION_DIALOG_ID, LEARNING_NOTES_CARD_ID, LEARNING_OUTLINE_CARD_ID, LEARNING_PRESENT_CARD_ID, LEARNING_REVIEW_DUE_CARD_ID, LEARNING_VIEW_ID} from '../shared/constants.ts'
+import {CORDIS_EFFECT_DATA_CHANGE_SUBSCRIBER, CORDIS_EFFECT_DICTIONARIES, CORDIS_EFFECT_LEARNING_DATA_CONTROLLER, CORDIS_EFFECT_LEARNING_VIEW_TAB, CORDIS_EFFECT_LIFECYCLE_CONTROLLER, CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL, CORDIS_SLOT_INPUT_DOCK, CORDIS_SLOT_TOOL_CALL_TOOLVIEW, DVS_INTERACTION_DIALOG_ID, LEARNING_NOTES_CARD_ID, LEARNING_OUTLINE_CARD_ID, LEARNING_PRESENT_CARD_ID, LEARNING_REVIEW_DUE_CARD_ID, LEARNING_VIEW_ID} from '../shared/constants.ts'
+import {samePath} from '../shared/path.ts'
 import type {LearningSourceState, NotesSourceState, WorkspaceSourceState} from './state.ts'
 
 // 必需服务，目标 slot 由 ui-conversation 声明，因此 apply 会通过 slots.inject 等待它们
@@ -40,21 +41,12 @@ function probeMainSelection(uiWorkspace: unknown): MainSelectionStore | null {
     return typeof selection?.getSnapshot === 'function' && typeof selection.subscribe === 'function' ? selection as MainSelectionStore : null
 }
 
-// 目录比较：统一分隔符与末尾斜杠，Windows 盘符路径不区分大小写
-function samePath(a: string, b: string): boolean {
-    const normalize = (path: string): string => {
-        const unified = path.replace(/\\/g, '/').replace(/\/+$/, '')
-        return /^[a-zA-Z]:/.test(unified) ? unified.toLowerCase() : unified
-    }
-    return normalize(a) === normalize(b)
-}
-
 // 注册学习视图与两张常驻面板，并维护对应的数据生命周期。前端的 Cordis
 export function apply(ctx: ClientContext): void {
     ctx.effect(() => ctx.locale.register(NS, {zh, en}), CORDIS_EFFECT_DICTIONARIES)
 
     const t = ctx.locale.bind(NS)
-    const store = createDvlViewStore()
+    const store = createDvsViewStore()
 
     // 数据源：引擎快照 store 经 hooks 通道提供给组件
     const learningSource: SnapshotStore<LearningSourceState> = createSnapshotStore({learning: idleLearningDomain()})
@@ -63,7 +55,7 @@ export function apply(ctx: ClientContext): void {
 
     // 当前会话：优先跟随官方选择；取不到时由学习视图渲染时上报所在会话
     const mainSelection = probeMainSelection(ctx.uiWorkspace)
-    if (mainSelection === null) console.warn('[DVL] 未能取得官方的当前会话选择，学习 tab 改为常驻显示')
+    if (mainSelection === null) console.warn('[DVS] 未能取得官方的当前会话选择，学习 tab 改为常驻显示')
 
     const reportedSession: SnapshotStore<{sessionId: SessionId | null}> = createSnapshotStore({sessionId: null})
     const reportSession = (sessionId: SessionId): void => { if (reportedSession.getSnapshot().sessionId !== sessionId) reportedSession.set({sessionId}) }
@@ -194,7 +186,7 @@ export function apply(ctx: ClientContext): void {
     const makeApi = (sessionId: SessionId): LearningApi => {
         const refresh = async (): Promise<void> => {
             const cwd = getCwdOrNullBySessionId(sessionId)
-            if (cwd === null) throw new Error('DVL（前端）：当前会话没有工作区 cwd')
+            if (cwd === null) throw new Error('DVS（前端）：当前会话没有工作区 cwd')
 
             await loadLearningData(cwd)
         }
@@ -229,10 +221,10 @@ export function apply(ctx: ClientContext): void {
 
             // 必须按 workspaceId 新建：只按 cwd 新建的会话不会挂进工作区，侧栏会把它归入“未分组”
             const workspaceId = getDshWorkspaceIdOrNull(sessionId)
-            if (workspaceId === null) throw new Error('DVL：找不到当前会话所属的 Dsh 工作区，无法在其中新建会话')
+            if (workspaceId === null) throw new Error('DVS：找不到当前会话所属的 Dsh 工作区，无法在其中新建会话')
 
             const created = await ctx.sessions.create({workspaceId})
-            console.info(`[DVL] 已为带内学习新建会话 ${String(created)}`)
+            console.info(`[DVS] 已为带内学习新建会话 ${String(created)}`)
             ctx.uiWorkspace.openSession(created)
             return deliver(String(created), true)
         }
@@ -247,37 +239,37 @@ export function apply(ctx: ClientContext): void {
             refresh,
             createDirectRun: async (category, artifactId) => {
                 const ws = await ensureWorkspaceId()
-                if (ws === null) throw new Error('DVL：当前会话没有工作区 cwd')
+                if (ws === null) throw new Error('DVS：当前会话没有工作区 cwd')
                 return createDirectRun(ws, category, artifactId)
             },
             abortRun: async (category, artifactId, runId) => {
                 const ws = await ensureWorkspaceId()
-                if (ws === null) throw new Error('DVL：当前会话没有工作区 cwd')
+                if (ws === null) throw new Error('DVS：当前会话没有工作区 cwd')
                 await abortRun(ws, category, artifactId, runId)
             },
             inbandPresentExisting: async (category, artifactId, targetSessionId, outlineMode, runId) => {
                 const ws = await ensureWorkspaceId()
-                if (ws === null) throw new Error('DVL：当前会话没有工作区 cwd')
+                if (ws === null) throw new Error('DVS：当前会话没有工作区 cwd')
                 return deliverTo(targetSessionId, (target, fresh) => inbandPresentExisting(ws, category, artifactId, target, sessionId, outlineMode, fresh, runId))
             },
             startDueReview: async (planId, targetSessionId, outlineMode) => {
                 const ws = await ensureWorkspaceId()
-                if (ws === null) throw new Error('DVL：当前会话没有工作区 cwd')
+                if (ws === null) throw new Error('DVS：当前会话没有工作区 cwd')
                 return deliverTo(targetSessionId, (target, fresh) => startDueReview(ws, planId, target, sessionId, outlineMode, fresh))
             },
             deleteOutline: async id => {
                 const ws = await ensureWorkspaceId()
-                if (ws === null) throw new Error('DVL：当前会话没有工作区 cwd')
+                if (ws === null) throw new Error('DVS：当前会话没有工作区 cwd')
                 await deleteLearningEntity(ws, {target: 'outline', id})
             },
             deleteReviewPlan: async (id, preserveArtifacts) => {
                 const ws = await ensureWorkspaceId()
-                if (ws === null) throw new Error('DVL：当前会话没有工作区 cwd')
+                if (ws === null) throw new Error('DVS：当前会话没有工作区 cwd')
                 await deleteLearningEntity(ws, {target: 'review-plan', id, preserveArtifacts})
             },
             deleteArtifact: async (category, artifactId) => {
                 const ws = await ensureWorkspaceId()
-                if (ws === null) throw new Error('DVL：当前会话没有工作区 cwd')
+                if (ws === null) throw new Error('DVS：当前会话没有工作区 cwd')
                 await deleteLearningEntity(ws, {target: 'artifact', category, artifactId})
             },
             sessionTitle: id => ctx.sessions.list.getSnapshot().byId[id as SessionId]?.displayTitle ?? null,
@@ -405,7 +397,7 @@ export function apply(ctx: ClientContext): void {
     // 而交互恰恰是工具在 turn 内阻塞等待用户的，挂过去就是「等用户回答才结束回合，
     // 等回合结束才显示提问」的死锁，界面会永远停在工具调用那一行
     ctx.slots.inject(CORDIS_SLOT_INPUT_DOCK, () => ctx.slots.register({
-        name: CORDIS_SLOT_INPUT_DOCK, id: DVL_INTERACTION_DIALOG_ID, order: 60, locale: NS,
+        name: CORDIS_SLOT_INPUT_DOCK, id: DVS_INTERACTION_DIALOG_ID, order: 60, locale: NS,
         // sessionId 由 inject 带进来：dock 的 owner props 里只有 session 与 input
         inject: (sessionId: SessionId): {connect: (onEvent: (event: import('../shared/api.ts').InteractionEventDto) => void, onResync?: () => void) => () => void; respond: (interactionId: string, optionId: string, custom?: string) => Promise<void>} => ({
             connect: (onEvent, onResync) => { const source = openInteractionStream(sessionId, onEvent, onResync); return () => source.close() },
@@ -432,17 +424,17 @@ export function apply(ctx: ClientContext): void {
                     hooks: {notes: notesSource},
                     onOpenTutor: async () => {
                         const sidebar = ctx.get('betterSidebar')
-                        if (sidebar === undefined) throw new Error('DVL：没有装 dsh-better-sidebar，开不出侧边答疑')
+                        if (sidebar === undefined) throw new Error('DVS：没有装 dsh-better-sidebar，开不出侧边答疑')
 
                         const remembered = lastSideChatThread(String(sessionId))
                         const childId = remembered.childId ?? (await startSideChat(String(sessionId))).childId
-                        if (childId.length === 0) throw new Error('DVL：better-sidebar 没有给出答疑线程')
+                        if (childId.length === 0) throw new Error('DVS：better-sidebar 没有给出答疑线程')
 
                         // 给它打 tutor 标记：记录「这个线程属于哪个学习会话」的谱系。
                         // 打标记失败不阻断：side chat 线程靠它自己写的 subagent/descriptor
-                        // （provider 为 sidechat）就能被 DVL 认成答疑角色，标记只是补一份谱系
+                        // （provider 为 sidechat）就能被 DVS 认成答疑角色，标记只是补一份谱系
                         await markTutorSession(childId, String(sessionId)).catch((error: unknown) => {
-                            console.warn('[DVL] 给侧边答疑线程打归属标记失败（不影响使用）：', error)
+                            console.warn('[DVS] 给侧边答疑线程打归属标记失败（不影响使用）：', error)
                         })
 
                         // 记住「主会话 → 线程」：side chat 页面挂载时读这份记忆来挂回线程。
@@ -457,7 +449,7 @@ export function apply(ctx: ClientContext): void {
             }, InBandPresentArtifactView)
         } catch (error: unknown) {
             // 注册失败会退回宿主的通用工具行，课件就展不开；必须留下可见的记录
-            console.error('[DVL] present_artifact 工具视图注册失败，课件将退回通用行：', error)
+            console.error('[DVS] present_artifact 工具视图注册失败，课件将退回通用行：', error)
             return () => undefined
         }
     })

@@ -1,10 +1,15 @@
 /* 仅限 Token —— 不使用具体颜色值 */
 
+/* 头部工具区是 nowrap 的横向 flex，几张卡挤在一起时谁都能被压扁。
+   这里给出「最小 200、最大 280」的宽度区间：内容短就按内容宽，长标题才收窄，
+   最小宽度保证标题与副标题始终排得下，不被压成一列竖排的单字 */
 .card {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: 100%;
+  flex: 0 1 236px;
+  min-width: 176px;
+  max-width: 288px;
   box-sizing: border-box;
   padding: 8px;
   border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 34%, transparent);
