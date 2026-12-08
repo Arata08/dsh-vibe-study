@@ -21,8 +21,8 @@ export interface NotesActions {
   addFolder: (name: string) => Promise<void> // 新建文件夹并刷新状态
   renameFolder: (folderId: string, name: string) => Promise<void>
   deleteFolder: (folderId: string) => Promise<void>
-  addNote: (input: {folderId: string, title: string, markdown: string, tags: string[], access: NoteAccess}) => Promise<void>
-  updateNote: (noteId: string, input: {folderId?: string, title?: string, markdown?: string, tags?: string[], access?: NoteAccess}) => Promise<void>
+  addNote: (input: {folderId: string, outlineId: string | null, title: string, markdown: string, tags: string[], access: NoteAccess}) => Promise<void>
+  updateNote: (noteId: string, input: {folderId?: string, outlineId?: string | null, title?: string, markdown?: string, tags?: string[], access?: NoteAccess}) => Promise<void>
   deleteNote: (noteId: string) => Promise<void>
 }
 
@@ -106,8 +106,8 @@ export interface NotesCardInject {
   readonly notes: NotesActions
 }
 
-// 笔记浮动卡片完整 props
-export type NotesCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvsViewStore> & InjectFace<{readonly card: NotesCardInject, readonly hooks: {readonly notes: HostObservable<NotesSourceSnapshot>}}> & PropsLocale<NS>
+// 笔记浮动卡片完整 props：hooks 里多带一份学习域，只为编辑器「归属」下拉能列出当前大纲
+export type NotesCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvsViewStore> & InjectFace<{readonly card: NotesCardInject, readonly hooks: {readonly notes: HostObservable<NotesSourceSnapshot>, readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
 
 // 学习交互卡片：挂在输入框上方的常驻区，不遮挡回复
 // 组件本身拿不到 sessionId（owner props 只有 session/input），故由 inject 闭包把它带进来
@@ -119,7 +119,7 @@ export interface PresentToolViewInject {
   readonly abortRun: (descriptor: ArtifactRunDescriptor) => Promise<void>
   readonly onOpenTutor: () => Promise<void> // 为本会话开一个只读答疑子会话并打开它
   readonly notes: NotesCardInject // 全屏课件右上角也要能翻笔记，故把笔记操作一并带进来
-  readonly hooks: {readonly notes: HostObservable<NotesSourceSnapshot>} // 笔记域快照：与头部笔记卡同源，读到的是同一份
+  readonly hooks: {readonly notes: HostObservable<NotesSourceSnapshot>, readonly learning: HostObservable<LearningSourceSnapshot>} // 笔记域快照与头部笔记卡同源；学习域只为「归属」下拉取大纲列表
 }
 
 // present_artifact 工具视图完整 props：本视图不持有共享观看状态，故不挂 store

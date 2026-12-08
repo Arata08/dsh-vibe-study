@@ -151,7 +151,7 @@ export function buildNotesActions(): NotesActions {
     addFolder: name => post({action: 'folder:add', name}),
     renameFolder: (folderId, name) => post({action: 'folder:rename', folderId, name}),
     deleteFolder: folderId => post({action: 'folder:delete', folderId}),
-    addNote: input => post({action: 'note:add', folderId: input.folderId, title: input.title, markdown: input.markdown, tags: input.tags, access: input.access}),
+    addNote: input => post({action: 'note:add', folderId: input.folderId, outlineId: input.outlineId, title: input.title, markdown: input.markdown, tags: input.tags, access: input.access}),
     updateNote: (noteId, input) => post({action: 'note:update', noteId, ...input}),
     deleteNote: noteId => post({action: 'note:delete', noteId}),
   }

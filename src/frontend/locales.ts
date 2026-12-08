@@ -81,6 +81,9 @@ export type VibeLearningKey =
   | 'notes.note.tags'
   | 'notes.note.tags.placeholder'
   | 'notes.note.access'
+  | 'notes.note.outline'
+  | 'notes.note.outline.none'
+  | 'notes.deleteFolder.confirm'
   | 'notes.access.private'
   | 'notes.access.readable'
   | 'notes.access.readwrite'
@@ -197,6 +200,9 @@ export const zh: Record<VibeLearningKey, string> = {
   'notes.note.tags': '标签（逗号分隔）',
   'notes.note.tags.placeholder': '标签，逗号分隔',
   'notes.note.access': 'AI 能拿这篇笔记做什么',
+  'notes.note.outline': '归属',
+  'notes.note.outline.none': '不归属任何大纲',
+  'notes.deleteFolder.confirm': '删除笔记夹「{name}」？夹内的 {n} 篇笔记会一起删除',
   'notes.access.private': 'AI 看不见',
   'notes.access.readable': 'AI 只能读',
   'notes.access.readwrite': 'AI 可读写',
@@ -309,6 +315,9 @@ export const en: Record<VibeLearningKey, string> = {
   'notes.note.tags': 'Tags (comma-separated)',
   'notes.note.tags.placeholder': 'tag1, tag2',
   'notes.note.access': 'What AI may do with this note',
+  'notes.note.outline': 'Belongs to',
+  'notes.note.outline.none': 'No outline',
+  'notes.deleteFolder.confirm': 'Delete folder “{name}”? Its {n} note(s) will be deleted too',
   'notes.access.private': 'AI cannot see',
   'notes.access.readable': 'AI can read',
   'notes.access.readwrite': 'AI can read and edit',

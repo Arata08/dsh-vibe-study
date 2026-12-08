@@ -155,6 +155,8 @@ function readBody(req: IncomingMessage): Promise<unknown> {
 const asString = (value: unknown): string => typeof value === 'string' ? value : ''
 const asTags = (value: unknown): string[] => Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
 const asAccess = (value: unknown): NoteAccess => value === 'private' || value === 'readable' || value === 'readwrite' ? value : 'readable'
+// 纲目归属：显式 null 表示全局笔记，字符串表示归属某份纲目，其余一律当作全局
+const asOutlineId = (value: unknown): string | null => typeof value === 'string' && value.length > 0 ? value : null
 
 // 伟大安装点
 export function installLearningRoutes(ctx: Context, learning: LearningService): void {
@@ -379,8 +381,8 @@ export function installLearningRoutes(ctx: Context, learning: LearningService): 
                 case 'folder:add': return sendJson(res, 200, await notes.addFolder(asString(body.name)))
                 case 'folder:rename': await notes.renameFolder(asString(body.folderId), asString(body.name)); return sendJson(res, 200, {ok: true})
                 case 'folder:delete': await notes.deleteFolder(asString(body.folderId)); return sendJson(res, 200, {ok: true})
-                case 'note:add': return sendJson(res, 200, await notes.addNote({folderId: asString(body.folderId), title: asString(body.title), markdown: asString(body.markdown), tags: asTags(body.tags), access: asAccess(body.access)}))
-                case 'note:update': return sendJson(res, 200, await notes.updateNote(asString(body.noteId), {...(typeof body.title === 'string' ? {title: body.title} : {}), ...(typeof body.markdown === 'string' ? {markdown: body.markdown} : {}), ...(Array.isArray(body.tags) ? {tags: asTags(body.tags)} : {}), ...(body.access === 'private' || body.access === 'readable' || body.access === 'readwrite' ? {access: asAccess(body.access)} : {}), ...(typeof body.folderId === 'string' ? {folderId: body.folderId} : {})}))
+                case 'note:add': return sendJson(res, 200, await notes.addNote({folderId: asString(body.folderId), outlineId: asOutlineId(body.outlineId), title: asString(body.title), markdown: asString(body.markdown), tags: asTags(body.tags), access: asAccess(body.access)}))
+                case 'note:update': return sendJson(res, 200, await notes.updateNote(asString(body.noteId), {...(typeof body.title === 'string' ? {title: body.title} : {}), ...(typeof body.markdown === 'string' ? {markdown: body.markdown} : {}), ...(Array.isArray(body.tags) ? {tags: asTags(body.tags)} : {}), ...(body.access === 'private' || body.access === 'readable' || body.access === 'readwrite' ? {access: asAccess(body.access)} : {}), ...(typeof body.folderId === 'string' ? {folderId: body.folderId} : {}), ...(body.outlineId === null || typeof body.outlineId === 'string' ? {outlineId: asOutlineId(body.outlineId)} : {})}))
                 case 'note:delete': await notes.deleteNote(asString(body.noteId)); return sendJson(res, 200, {ok: true})
                 default: return sendJson(res, 400, {error: `未知的笔记操作：${action}`})
             }

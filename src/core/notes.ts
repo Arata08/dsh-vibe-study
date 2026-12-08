@@ -1,6 +1,7 @@
 // 设计说明：笔记分为用户面与模型面
-// 用户面：全局笔记不从属于单个工作区、纲目或课程，而是按册存储；一篇笔记可同时拥有多个工作区、纲目和课程 tag；访问等级分为 private（用户 rw）、readable（用户 rw、模型 r）、readwrite（用户和模型均 rw）
-// 模型面：不按册向模型列出笔记，模型通过 tag 筛选笔记，private 笔记永不进入结果
+// 用户面：笔记按册存储，并归属一份纲目（outlineId 为 null 表示不属于任何纲目的全局笔记）；
+//        学习面板的笔记栏只列当前纲目的笔记，会话头部卡片列全部；访问等级分为 private（用户 rw）、readable（用户 rw、模型 r）、readwrite（用户和模型均 rw）
+// 模型面：不按册向模型列出笔记，模型通过 tag 与纲目筛选笔记，private 笔记永不进入结果
 
 import {randomUUID} from 'node:crypto'
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises'
@@ -26,7 +27,8 @@ export class NotesStore {
         try {
             const raw = await readFile(this.file, 'utf8')
             const parsed = JSON.parse(raw) as NotesDb
-            this.db = {folders: [...parsed.folders], notes: [...parsed.notes]}
+            // 早期笔记没有 outlineId：读取时补成 null（全局笔记），免得旧数据在按纲目筛选时凭空消失
+            this.db = {folders: [...parsed.folders], notes: parsed.notes.map(note => ({...note, outlineId: note.outlineId ?? null}))}
         } catch (error: unknown) {
             if (!isEnoent(error)) throw error
             this.db = {folders: [], notes: []}
@@ -88,11 +90,11 @@ export class NotesStore {
 
     // ---笔记---
 
-    async addNote(input: { folderId: string; title: string; markdown: string; tags: string[]; access: NoteAccess }): Promise<Note> {
+    async addNote(input: { folderId: string; outlineId: string | null; title: string; markdown: string; tags: string[]; access: NoteAccess }): Promise<Note> {
         if (this.db.folders.every(item => item.id !== input.folderId)) throw new Error(`找不到文件夹「${input.folderId}」`)
 
         const now = new Date().toISOString()
-        const note: Note = {id: randomUUID(), folderId: input.folderId, title: input.title.trim() || '未命名笔记', markdown: input.markdown, tags: [...new Set(input.tags)], access: input.access, createdAt: now, updatedAt: now}
+        const note: Note = {id: randomUUID(), folderId: input.folderId, outlineId: input.outlineId, title: input.title.trim() || '未命名笔记', markdown: input.markdown, tags: [...new Set(input.tags)], access: input.access, createdAt: now, updatedAt: now}
         this.db = {folders: this.db.folders, notes: [...this.db.notes, note]}
         await this.save()
         this.onChanged()
@@ -100,12 +102,12 @@ export class NotesStore {
         return note
     }
 
-    async updateNote(noteId: string, patch: { title?: string; markdown?: string; tags?: string[]; access?: NoteAccess; folderId?: string }): Promise<Note> {
+    async updateNote(noteId: string, patch: { title?: string; markdown?: string; tags?: string[]; access?: NoteAccess; folderId?: string; outlineId?: string | null }): Promise<Note> {
         const note = this.db.notes.find(item => item.id === noteId)
         if (note === undefined) throw new Error(`找不到笔记 ${noteId}`)
         if (patch.folderId !== undefined && this.db.folders.every(item => item.id !== patch.folderId)) throw new Error(`找不到文件夹「${patch.folderId}」`)
 
-        const updated: Note = {...note, ...patch.title !== undefined ? {title: patch.title.trim() || note.title} : {}, ...patch.markdown !== undefined ? {markdown: patch.markdown} : {}, ...patch.tags !== undefined ? {tags: [...new Set(patch.tags)]} : {}, ...patch.access !== undefined ? {access: patch.access} : {}, ...patch.folderId !== undefined ? {folderId: patch.folderId} : {}, updatedAt: new Date().toISOString()}
+        const updated: Note = {...note, ...patch.title !== undefined ? {title: patch.title.trim() || note.title} : {}, ...patch.markdown !== undefined ? {markdown: patch.markdown} : {}, ...patch.tags !== undefined ? {tags: [...new Set(patch.tags)]} : {}, ...patch.access !== undefined ? {access: patch.access} : {}, ...patch.folderId !== undefined ? {folderId: patch.folderId} : {}, ...patch.outlineId !== undefined ? {outlineId: patch.outlineId} : {}, updatedAt: new Date().toISOString()}
         this.db = {folders: this.db.folders, notes: this.db.notes.map(item => item.id === noteId ? updated : item)}
         await this.save()
         this.onChanged()
@@ -126,8 +128,18 @@ export class NotesStore {
     // ---模型面专属---
 
     // 模型面按 tag 筛选笔记，并排除 private 笔记；不传 tag 就等于不过滤，没有 tag 的笔记也会被收进来
-    filterForModel(tags: readonly string[]): string[] {
-        return this.db.notes.filter(note => note.access !== 'private').filter(note => tags.every(tag => note.tags.includes(tag))).map(note => note.id)
+    // 传了 outlineId 就只收这份纲目的笔记，全局笔记（outlineId 为 null）仍会被收进来
+    filterForModel(tags: readonly string[], outlineId?: string): string[] {
+        return this.db.notes.filter(note => note.access !== 'private').filter(note => outlineId === undefined || note.outlineId === null || note.outlineId === outlineId).filter(note => tags.every(tag => note.tags.includes(tag))).map(note => note.id)
+    }
+
+    // 纲目被删除时把它的笔记解除归属，而不是连笔记一起删掉
+    async detachOutline(outlineId: string): Promise<void> {
+        if (this.db.notes.every(note => note.outlineId !== outlineId)) return
+
+        this.db = {folders: this.db.folders, notes: this.db.notes.map(note => note.outlineId === outlineId ? {...note, outlineId: null, updatedAt: new Date().toISOString()} : note)}
+        await this.save()
+        this.onChanged()
     }
 
     // 获取模型可读笔记，private 笔记按不存在处理

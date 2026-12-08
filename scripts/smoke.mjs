@@ -316,6 +316,27 @@ await check('快照：分组学完时提议一次小测，标记后不再重复'
     assert.equal((await snapshotOf()).groupQuizCues, undefined)
 })
 
+// ---笔记：归属的存活与解除---
+
+const noteFolder = await learning.notes.addFolder('笔记测试夹')
+const noteOutline = await learning.saveOutline(ws, await learning.normalizeOutline(ws, {title: '带笔记的纲目', tree: [{kind: 'lesson', title: '唯一一课'}]}, null), null)
+const keptNote = await learning.notes.addNote({folderId: noteFolder.id, outlineId: noteOutline.id, title: '挂在纲目下', markdown: '正文', tags: ['测试'], access: 'readwrite'})
+const otherOutline = await learning.saveOutline(ws, await learning.normalizeOutline(ws, {title: '别的纲目', tree: [{kind: 'lesson', title: '另一课'}]}, null), null)
+
+await check('笔记：删纲目时退化成全局笔记，而不是跟着纲目一起消失', async () => {
+    assert.equal(learning.notes.getNote(keptNote.id).outlineId, noteOutline.id)
+
+    // 归属别的纲目时，本纲目看不到它；全局笔记则两边都能看到
+    assert.deepEqual(learning.notes.filterForModel(['测试'], otherOutline.id), [])
+
+    await learning.deleteOutline(ws, noteOutline.id)
+
+    const after = learning.notes.getNote(keptNote.id)
+    assert.ok(after !== undefined, '笔记不该跟着纲目一起被删掉')
+    assert.equal(after.outlineId, null)
+    assert.deepEqual(learning.notes.filterForModel(['测试'], otherOutline.id), [keptNote.id])
+})
+
 // ---汇总---
 
 for (const [name, ok] of results) console.log(`${ok ? '✓' : '✗'} ${name}`)

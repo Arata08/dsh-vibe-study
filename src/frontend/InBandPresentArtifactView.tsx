@@ -38,8 +38,10 @@ function metaDescriptorOf(block: ToolResultNode): ArtifactRunDescriptor | null {
 // 不给 allow-same-origin：工件页在不透明源里运行，碰不到宿主页面的凭据与同源接口
 const FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals allow-popups'
 
-export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescriptor, abortRun, onOpenTutor, notes, useNotes, useDisclosure}: PresentToolViewProps) {
+export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescriptor, abortRun, onOpenTutor, notes, useNotes, useLearning, useDisclosure}: PresentToolViewProps) {
     const notesDomain = useNotes(source => source.notes)
+    // 笔记的「归属」下拉要列大纲，学习域读不到时退化成只剩「不归属任何大纲」
+    const outlines = useLearning(source => source.learning).data?.outlines ?? []
     // 笔记抽屉：与课件并排放在同一块舞台里，左右各占一边，谁也不盖谁
     const [notesOpen, setNotesOpen] = useState(false)
     const settled = 'kind' in block
@@ -231,7 +233,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
             {expanded && descriptor !== null && runCanRemainActive && (
                 <div className={css.stage}>
                     <div className={css.frameWrap}><div className={css.urlBar}><span className={css.urlLabel}>{t('present.url')}</span><span className={css.url}>{descriptor.url}</span></div><iframe ref={frameRef} key={frameKey} className={css.frame} src={descriptor.url} title={descriptor.title} sandbox={FRAME_SANDBOX} allow="clipboard-write"/></div>
-                    {notesOpen && <aside className={css.notesPane}><div className={css.notesPaneHead}><span className={css.notesPaneTitle}>{t('card.notes.title')}</span><button type="button" className={css.miniButton} onClick={() => setNotesOpen(false)}>{t('present.notesClose')}</button></div><div className={css.notesPaneBody}><NotesPanel domain={notesDomain} card={notes} t={t}/></div></aside>}
+                    {notesOpen && <aside className={css.notesPane}><div className={css.notesPaneHead}><span className={css.notesPaneTitle}>{t('card.notes.title')}</span><button type="button" className={css.miniButton} onClick={() => setNotesOpen(false)}>{t('present.notesClose')}</button></div><div className={css.notesPaneBody}><NotesPanel domain={notesDomain} card={notes} outlines={outlines} t={t}/></div></aside>}
                 </div>
             )}
             {expanded && descriptor !== null && !runCanRemainActive && <div className={css.status}>本次 Run 已终结</div>}

@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import {Button, MarkdownText, Modal} from '@deepseek-ai/dsh-client-ui-primitives'
 import type {NotesCardProps} from './contract.ts'
 import type {NotesDomain} from './state.ts'
-import type {Note, NoteAccess} from '../shared/model.ts'
+import type {Note, NoteAccess, Outline} from '../shared/model.ts'
 import css from './NotesCard.module.css'
 
 // 笔记权限选项顺序，private 放最后
@@ -43,6 +43,7 @@ function defaultWindow(maximized: boolean, current: WindowBox | null): WindowBox
 interface EditorDraft {
   noteId: string | null
   folderId: string
+  outlineId: string | null
   title: string
   markdown: string
   tags: string
@@ -63,9 +64,12 @@ interface ConfirmDialog {
 }
 
 // 面板属性：card 与 t 直接取笔记卡的槽位契约，domain 是笔记域快照
-export type NotesPanelProps = Pick<NotesCardProps, 'card' | 't'> & {readonly domain: NotesDomain}
+// outlineId 为 null 表示不过滤（会话头部的卡片看全部笔记）；给字符串则列归属这份纲目的笔记，外加不属于任何纲目的全局笔记
+// 归属是「这篇笔记写在哪份纲目旁边」，与笔记夹无关：同一夹里可以既有这份纲目的笔记，也有全局笔记
+// outlines 是「归属」下拉的候选项，与过滤用的 outlineId 无关：过滤看的是这一栏属于哪份纲目，归属看的是这篇笔记写给谁
+export type NotesPanelProps = Pick<NotesCardProps, 'card' | 't'> & {readonly domain: NotesDomain, readonly outlineId?: string | null, readonly outlines?: readonly Outline[]}
 
-export function NotesPanel({domain, card, t}: NotesPanelProps) {
+export function NotesPanel({domain, card, t, outlineId = null, outlines = []}: NotesPanelProps) {
   const notes = domain.notes
   const [editor, setEditor] = useState<EditorDraft | null>(null)
   const [busy, setBusy] = useState(false)
@@ -121,7 +125,9 @@ export function NotesPanel({domain, card, t}: NotesPanelProps) {
   }
 
   const folders = notes?.folders ?? []
-  const notesByFolder = (folderId: string): readonly Note[] => (notes?.notes ?? []).filter(note => note.folderId === folderId)
+  // 指定纲目时列这份纲目的笔记，外加全局笔记：全局笔记不属于任何纲目，若一并藏起来，用户从别的入口写下的笔记在学习面板里就凭空消失了
+  const visible = (notes?.notes ?? []).filter(note => outlineId === null || note.outlineId === null || note.outlineId === outlineId)
+  const notesByFolder = (folderId: string): readonly Note[] => visible.filter(note => note.folderId === folderId)
 
   // 没有笔记夹时也要能开工：当场建一个默认夹，再直接打开新建笔记
   // addFolder 不回传新夹，建完从重新拉取的状态里挑
@@ -131,7 +137,7 @@ export function NotesPanel({domain, card, t}: NotesPanelProps) {
     if (folders.length === 0) {
       try {
         await card.notes.addFolder(t('notes.folderDefault'))
-        setEditor({noteId: null, folderId: '', title: '', markdown: '', tags: '', access: 'readwrite'})
+        setEditor({noteId: null, folderId: '', outlineId, title: '', markdown: '', tags: '', access: 'readwrite'})
       } catch {
         setError(true)
       }
@@ -139,12 +145,12 @@ export function NotesPanel({domain, card, t}: NotesPanelProps) {
       return
     }
 
-    setEditor({noteId: null, folderId: folders[0].id, title: '', markdown: '', tags: '', access: 'readwrite'})
+    setEditor({noteId: null, folderId: folders[0].id, outlineId, title: '', markdown: '', tags: '', access: 'readwrite'})
   }
 
   const openEdit = (note: Note): void => {
     setError(false)
-    setEditor({noteId: note.id, folderId: note.folderId, title: note.title, markdown: note.markdown, tags: note.tags.join(', '), access: note.access})
+    setEditor({noteId: note.id, folderId: note.folderId, outlineId: note.outlineId, title: note.title, markdown: note.markdown, tags: note.tags.join(', '), access: note.access})
   }
 
   const addFolder = (): void => setFolderDialog({mode: 'add', folderId: '', name: ''})
@@ -169,7 +175,9 @@ export function NotesPanel({domain, card, t}: NotesPanelProps) {
     }
   }
 
-  const deleteFolder = (folderId: string): void => setConfirmDialog({text: t('card.notes.delete'), run: () => { void card.notes.deleteFolder(folderId).catch(() => { setError(true) }) }})
+  // 删夹会连夹里的笔记一起删，确认框必须说清楚删几篇，别只显示一个「删除」
+  // 计数用全部笔记而非 visible：删夹是整夹连坐，与这一栏当前过滤掉了哪些笔记无关
+  const deleteFolder = (folder: {id: string, name: string}): void => setConfirmDialog({text: t('notes.deleteFolder.confirm', {name: folder.name, n: (notes?.notes ?? []).filter(note => note.folderId === folder.id).length}), run: () => { void card.notes.deleteFolder(folder.id).catch(() => { setError(true) }) }})
 
   const deleteNote = (noteId: string): void => setConfirmDialog({text: t('notes.deleteNote.title'), run: () => { void card.notes.deleteNote(noteId).catch(() => { setError(true) }) }})
 
@@ -184,8 +192,8 @@ export function NotesPanel({domain, card, t}: NotesPanelProps) {
       // 夹是刚建好、状态还没刷回来时，folderId 可能是空的，落到当前第一个夹
       const folderId = editor.folderId !== '' ? editor.folderId : folders[0]?.id ?? ''
 
-      if (editor.noteId === null) await card.notes.addNote({folderId, title: editor.title, markdown: editor.markdown, tags, access: editor.access})
-      else await card.notes.updateNote(editor.noteId, {folderId, title: editor.title, markdown: editor.markdown, tags, access: editor.access})
+      if (editor.noteId === null) await card.notes.addNote({folderId, outlineId: editor.outlineId, title: editor.title, markdown: editor.markdown, tags, access: editor.access})
+      else await card.notes.updateNote(editor.noteId, {folderId, outlineId: editor.outlineId, title: editor.title, markdown: editor.markdown, tags, access: editor.access})
 
       setEditor(null)
     } catch {
@@ -210,7 +218,7 @@ export function NotesPanel({domain, card, t}: NotesPanelProps) {
                       <div className={css.folderHeader}>
                         <span className={css.folderName}>{folder.name}</span>
                         <button type="button" className={css.miniButton} onClick={() => { renameFolder(folder.id, folder.name) }}>{t('card.notes.rename')}</button>
-                        <button type="button" className={css.miniButton} onClick={() => { deleteFolder(folder.id) }}>{t('card.notes.delete')}</button>
+                        <button type="button" className={css.miniButton} onClick={() => { deleteFolder(folder) }}>{t('card.notes.delete')}</button>
                       </div>
 
                       {notesByFolder(folder.id).map(note => (
@@ -242,6 +250,14 @@ export function NotesPanel({domain, card, t}: NotesPanelProps) {
                       <span className={css.fieldLabel}>{t('notes.folderName')}</span>
                       <select className={css.input} value={editor.folderId} onChange={event => { setEditor({...editor, folderId: event.target.value}) }}>
                         {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                      </select>
+                    </label>
+
+                    <label className={css.field}>
+                      <span className={css.fieldLabel}>{t('notes.note.outline')}</span>
+                      <select className={css.input} value={editor.outlineId ?? ''} onChange={event => { setEditor({...editor, outlineId: event.target.value === '' ? null : event.target.value}) }}>
+                        <option value="">{t('notes.note.outline.none')}</option>
+                        {outlines.map(outline => <option key={outline.id} value={outline.id}>{outline.title}</option>)}
                       </select>
                     </label>
 

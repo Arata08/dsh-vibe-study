@@ -514,6 +514,9 @@ export class LearningService extends Service {
         for (const artifactId of lessonDeletions) await this.artifactsFor(cwd).delete('lesson', artifactId)
         for (const artifactId of reviewDeletions) await this.artifactsFor(cwd).delete('review', artifactId)
 
+        // 挂在纲目下的笔记不跟着删，解除归属退化成全局笔记：笔记是插件级数据，不该被删课连坐
+        await this.notes.detachOutline(id)
+
         this.publishLearning(cwd)
     }
 

@@ -8,8 +8,10 @@ import {NotesPanel} from './NotesPanel.tsx'
 import css from './NotesCard.module.css'
 
 // TIPS：常驻展现。渲染可折叠的笔记卡片
-export function NotesCard({useNotes, card, t}: NotesCardProps) {
+export function NotesCard({useNotes, useLearning, card, t}: NotesCardProps) {
   const notesDomain = useNotes(source => source.notes)
+  // 「归属」下拉的候选项：学习域还没拉到时就只剩「不归属任何大纲」
+  const outlines = useLearning(source => source.learning).data?.outlines ?? []
   const [expanded, setExpanded] = useState(false)
 
   return (
@@ -19,7 +21,7 @@ export function NotesCard({useNotes, card, t}: NotesCardProps) {
           <IconChevronDownOutlineMedium className={clsx(css.chevron, expanded && css.chevronOpen)} />
         </button>
 
-        {expanded && <NotesPanel domain={notesDomain} card={card} t={t}/>}
+        {expanded && <NotesPanel domain={notesDomain} card={card} outlines={outlines} t={t}/>}
       </div>
   )
 }

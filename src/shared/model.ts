@@ -117,6 +117,7 @@ export interface NoteFolder {
 export interface Note {
   readonly id: string
   readonly folderId: string
+  readonly outlineId: string | null // 归属的纲目；null 表示不属于任何纲目（全局笔记）
   readonly title: string
   readonly markdown: string
   readonly tags: readonly string[]

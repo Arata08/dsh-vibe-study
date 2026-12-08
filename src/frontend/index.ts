@@ -389,7 +389,7 @@ export function apply(ctx: ClientContext): void {
 
     ctx.slots.inject(CORDIS_SLOT_FOR_MY_EX_PANEL, () => ctx.slots.register({
         name: CORDIS_SLOT_FOR_MY_EX_PANEL, id: LEARNING_NOTES_CARD_ID, order: 40, locale: NS, store,
-        inject: (): { card: NotesCardInject, hooks: { notes: SnapshotStore<NotesSourceState> } } => ({card: {notes: makeNotes()}, hooks: {notes: notesSource}}),
+        inject: (): { card: NotesCardInject, hooks: { notes: SnapshotStore<NotesSourceState>, learning: SnapshotStore<LearningSourceState> } } => ({card: {notes: makeNotes()}, hooks: {notes: notesSource, learning: learningSource}}),
     }, NotesCard))
 
     // TIPS：私家学习交互卡片
@@ -421,7 +421,7 @@ export function apply(ctx: ClientContext): void {
                     // （继承由宿主侧完成：子会话的种子就是父会话的完整事件日志），且就开在侧边，
                     // 左边课件右边聊天，两边互不遮挡。
                     notes: {notes: makeNotes()},
-                    hooks: {notes: notesSource},
+                    hooks: {notes: notesSource, learning: learningSource},
                     onOpenTutor: async () => {
                         const sidebar = ctx.get('betterSidebar')
                         if (sidebar === undefined) throw new Error('DVS：没有装 dsh-better-sidebar，开不出侧边答疑')

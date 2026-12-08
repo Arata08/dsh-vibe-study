@@ -477,13 +477,13 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
 
     register(READONLY, defineTool({
         name: 'filter_notes',
-        description: '按标签筛选模型可读的笔记。当前工作区由会话隐含。',
-        parameters: {tags: {type: 'array', required: true, items: {type: 'string'}}},
+        description: '按标签筛选模型可读的笔记，可再按纲目收窄。当前工作区由会话隐含。',
+        parameters: {tags: {type: 'array', required: true, items: {type: 'string'}}, outline_id: {type: 'string'}},
         output: {schema: {oneOf: [{type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'found'}, ids: {type: 'array', required: true, items: {type: 'string'}}}}, ERROR_OUTCOME]}, render: (_args, value) => textBlocks(value)},
-        async execute(args: {tags: string[]}, exec) {
+        async execute(args: {tags: string[]; outline_id?: string}, exec) {
             try {
                 requireCwd(requireAgent(exec))
-                return {outcome: 'found' as const, ids: learning.notes.filterForModel(args.tags)}
+                return {outcome: 'found' as const, ids: learning.notes.filterForModel(args.tags, args.outline_id)}
             } catch (error: unknown) {
                 return {outcome: 'error' as const, detail: errorText(error)}
             }

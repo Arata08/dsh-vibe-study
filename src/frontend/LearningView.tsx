@@ -27,7 +27,7 @@ interface ViewFace {
     t: LearningViewProps['t']
     api: LearningViewProps['api']
     // 笔记面板整块交下来：纲目画布右边那一栏由外层决定内容，画布自己不碰笔记
-    notesPane: ReactNode
+    notesPane: (outlineId: string | null) => ReactNode
     onPreview: (category: ArtifactCategory, artifactId: string) => void
     onRun: (category: ArtifactCategory, artifactId: string, runId: string) => void
     onInband: (category: ArtifactCategory, artifactId: string, runId?: string) => void
@@ -153,9 +153,8 @@ function OutlineBlock({outline, state, active, face}: {outline: Outline; state: 
                 <div className={css.outlineBody}>
                     <div className={css.outlineSplit}>
                         <OutlineTreeCanvas layout={layout} selectedId={selectedId} labels={treeLabels(face.t)} onSelect={setSelectedId} onToggleGroup={toggleGroup}/>
-                        {/* 笔记是全局的，不是每份纲目各一份：只在正在学的这份纲目旁边挂一栏，
-                            免得开几份纲目就叠出几个一模一样的笔记面板 */}
-                        {active && <aside className={css.notesAside}>{face.notesPane}</aside>}
+                        {/* 每份纲目都有自己的笔记栏：笔记既然挂在大纲下，就不该只有激活的那份才看得到 */}
+                        <aside className={css.notesAside}>{face.notesPane(outline.id)}</aside>
                     </div>
 
                     {lesson !== undefined && (
@@ -267,7 +266,9 @@ export function LearningView(props: LearningViewProps) {
     const onPreview = (category: ArtifactCategory, artifactId: string): void => actions.setPreview(preview?.category === category && preview.artifactId === artifactId && preview.runId === undefined ? null : {category, artifactId})
     const onRun = (category: ArtifactCategory, artifactId: string, runId: string): void => actions.setPreview({category, artifactId, runId})
     // 笔记面板与会话头部的笔记卡同源，同一次写入两边都立刻看得到
-    const notesPane = <><div className={css.notesAsideHead}><span className={css.notesAsideTitle}>{t('card.notes.title')}</span></div><NotesPanel domain={notesDomain} card={{notes}} t={t}/></>
+    // 学习面板的笔记栏按纲目过滤，全局笔记仍会出现；会话头部的卡片不过滤，看的是全部笔记
+    // 归属下拉要列全部纲目，故把学习域里的纲要表一并传下去
+    const notesPane = (outlineId: string | null): ReactNode => <><div className={css.notesAsideHead}><span className={css.notesAsideTitle}>{t('card.notes.title')}</span></div><NotesPanel domain={notesDomain} card={{notes}} outlines={learning.data?.outlines ?? []} t={t} outlineId={outlineId}/></>
     const face: ViewFace = {t, api, notesPane, onPreview, onRun, onInband: (category, artifactId, runId) => setInbandTarget({kind: 'artifact', category, artifactId, ...(runId === undefined ? {} : {runId})}), onConfirm: (text, run) => setConfirmDialog({text, run})}
 
     const deliver = async (target: InbandTarget, targetSessionId: string, mode: PanelOutlineMode): Promise<void> => {
