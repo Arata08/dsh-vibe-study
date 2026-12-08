@@ -1,6 +1,6 @@
 {
   "name": "dsh-vibe-study",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Vibe Study，DeepSeek Harness 的一款氛围学习插件",
   "repository": {"type": "git", "url": "git+https://github.com/Arata08/dsh-vibe-study.git"},
   "homepage": "https://github.com/Arata08/dsh-vibe-study#readme",
