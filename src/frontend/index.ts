@@ -2,13 +2,14 @@
 
 import type {Context as ClientContext} from '@deepseek-ai/cordis'
 import type {SessionId} from '@deepseek-ai/dsh-session/types'
-import {createSnapshotStore, type SnapshotStore} from '@deepseek-ai/dsh-client-store'
+import {createSnapshotStore, type BoundActions, type SnapshotStore} from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-locale/client' // 仅用于合并 ctx.locale 的 Context 类型
 import type {} from '@deepseek-ai/dsh-api-session-controller/client' // 仅用于合并 ctx.sessions 的 Context 类型
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client' // 仅用于合并 ctx.workspaces 的 Context 类型
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client' // 仅用于合并 ctx.uiWorkspace 的 Context 类型
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client' // 仅用于合并 ctx.slots 的 Context 类型
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client' // 仅用于合并 conversation.view、header utilities 等 SlotMap 类型
+import type {ConversationStore} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {abortRun, buildNotesActions, createDirectRun, deleteLearningEntity, fetchLearningData, fetchLearningWorkspace, fetchNotes, inbandPresentExisting, lastSideChatThread, markTutorSession, openDataChangeStream, openInteractionStream, rememberSideChatThread, respondToInteraction, resolveDescriptor, runUrl, startDueReview, startSideChat} from './api.ts'
 import type {LearningApi, LearningViewInject, NotesActions, NotesCardInject, PresentToolViewInject, ReviewDueCardInject} from './contract.ts'
 import {LearningView} from './LearningView.tsx'
@@ -27,7 +28,15 @@ import {samePath} from '../shared/path.ts'
 import type {LearningSourceState, NotesSourceState, WorkspaceSourceState} from './state.ts'
 
 // 必需服务，目标 slot 由 ui-conversation 声明，因此 apply 会通过 slots.inject 等待它们
-export const inject = ['slots', 'sessions', 'workspaces', 'locale', 'uiWorkspace']
+export const inject = ['slots', 'sessions', 'workspaces', 'locale', 'uiWorkspace', 'uiConversation']
+
+// 借外壳写入口用的空占位 id：渲染为空，只在注入时把外壳的 setView 交出来
+const DVS_VIEW_SWITCH_ID = 'dvs-view-switch'
+
+// 借 setView 用的空占位组件：它本身不渲染任何东西
+function ViewSwitchPlaceholder(): null {
+    return null
+}
 
 // 官方“当前选中会话”的 store：uiWorkspace 未公开它，只能按运行时形状取用
 interface MainSelectionStore {
@@ -326,12 +335,63 @@ export function apply(ctx: ClientContext): void {
         return disposer
     }, CORDIS_EFFECT_LEARNING_DATA_CONTROLLER)
 
+    // 主区域切回对话：外壳用 Conversation store 的 view 字段选 View，
+    // 而 0.3.0 的 openView 只能带焦点跳转、chat 视图又没有 accepts，切不回 Chat；
+    // 故借一枚渲染为空的注册项把外壳自己的 setView 借出来，由它改写这个选择
+    const CHAT_VIEW_ID = 'chat'
+    const conversationViewWriters = new Map<string, (view: string) => void>()
+
+    const switchToChat = (sessionId: SessionId): void => {
+        try {
+            ctx.uiConversation.binding(sessionId).activate(CHAT_VIEW_ID)
+        } catch (error: unknown) {
+            console.warn('[DVS] 切回对话失败：', error)
+        }
+        conversationViewWriters.get(String(sessionId))?.(CHAT_VIEW_ID)
+    }
+
+    ctx.effect(() => {
+        let utilitiesDeclared = false
+        let disposer: (() => void) | null = null
+        // 外壳的 conversation.session 注册后才拿得到它挂着的 store，故等它出现再注册占位项
+        const claim = (): void => {
+            if (!utilitiesDeclared || disposer !== null) return
+            const declared = ctx.slots.entries('conversation.session').find(entry => entry.store !== undefined)?.store
+            if (declared === undefined || typeof declared === 'function') return
+            disposer = ctx.slots.register({
+                name: CORDIS_SLOT_FOR_MY_EX_PANEL, id: DVS_VIEW_SWITCH_ID, order: 5,
+                store: declared as unknown as ConversationStore,
+                inject: (sessionId: SessionId, actions: BoundActions<ConversationStore>) => {
+                    conversationViewWriters.set(String(sessionId), actions.setView)
+                    return {}
+                },
+            }, ViewSwitchPlaceholder)
+        }
+        const disposeInject = ctx.slots.inject(CORDIS_SLOT_FOR_MY_EX_PANEL, () => {
+            utilitiesDeclared = true
+            claim()
+            return () => { utilitiesDeclared = false }
+        })
+        const unsubscribe = ctx.slots.subscribe('conversation.session', claim)
+        return () => {
+            disposeInject()
+            unsubscribe()
+            disposer?.()
+            disposer = null
+        }
+    }, 'dvs: view switch')
+
     // 注册学习 tab。兜底模式下视图渲染时上报所在会话，推迟到渲染之后以免在渲染中改 store
     const registerLearningView = (): (() => void) => ctx.slots.inject(CORDIS_SLOT_CONVERSATION_VIEW, () => ctx.slots.register({
         name: CORDIS_SLOT_CONVERSATION_VIEW, id: LEARNING_VIEW_ID, order: 20, locale: NS, label: () => t('view.label'), store,
         inject: (sessionId, _): LearningViewInject => {
             if (mainSelection === null) queueMicrotask(() => reportSession(sessionId))
-            return {api: makeApi(sessionId), notes: makeNotes(), hooks: {learning: learningSource, notes: notesSource}}
+            return {
+                api: makeApi(sessionId),
+                notes: makeNotes(),
+                switchToChat: () => { switchToChat(sessionId) },
+                hooks: {learning: learningSource, notes: notesSource},
+            }
         },
     }, LearningView))
 

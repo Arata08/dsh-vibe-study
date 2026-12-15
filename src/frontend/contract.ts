@@ -58,6 +58,7 @@ export interface NotesSourceSnapshot {
 export interface LearningViewInject {
   readonly api: LearningApi
   readonly notes: NotesActions
+  readonly switchToChat: () => void // 把主区域从学习视图切回对话视图
   readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>, readonly notes: HostObservable<NotesSourceSnapshot>} // hooks 通道必须使用内联字面量以满足 InjectFace 模式匹配
 }
 

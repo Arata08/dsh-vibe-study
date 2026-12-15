@@ -61,7 +61,7 @@ dsh plugin --profile web add dsh-vibe-study
 dsh web
 ```
 
-要求 DeepSeek Harness `>=0.2.2-alpha.2 <0.3.0`、Node `>=24.9.0`。
+要求 DeepSeek Harness `>=0.3.0-rc.1 <0.4.0`、Node `>=24.9.0`。
 
 从 git 直接装也可以，但 `lib/` 不进仓库，必须先 `pnpm install && pnpm build` 才有产物；`prepare` 脚本会在安装时自动补这一步。
 
@@ -197,7 +197,7 @@ dsh plugin --profile web add dsh-better-sidebar
 - **跨进程不保留「已读修订」**：同一大纲被多个会话同时编辑时，进程内靠修订号做冲突检测，重启后基线会重置
 - **桌面版不支持在外部浏览器打开 Run 页**，请在会话内的 In-band 视图里作答
 - **与 better-sidebar 的耦合是约定式的**。建线程的 HTTP 路径、识别线程的 `provider` 值、记忆线程的 localStorage 键、写引用的输入框类名，四处都不是公开 API。上游一改，对应功能会失败并提示，但本插件不会自动适配。详见「安装」一节
-- **上游全是 alpha 包**（`0.2.2-alpha.2`），上游一旦改 API 就会连带出问题
+- **上游全是预发布包**（`0.3.0-rc.2`），上游一旦改 API 就会连带出问题
 
 ## 开发
 

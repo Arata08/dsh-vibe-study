@@ -120,7 +120,9 @@ function headerOf(req: IncomingMessage, name: string): string | undefined {
     return Array.isArray(value) ? value[0] : value
 }
 
-// 没有官方 Connection 服务时的兜底：只放行回环 Host，拒绝浏览器标明的跨站请求
+// 来源围栏：只放行回环 Host，拒绝浏览器标明的跨站请求
+// 官方围栏（Host/Origin/跨站）已由宿主的 webserver/authorize 在派发前做过一遍，
+// 这里再自查一遍，是为了让本路由在没有宿主授权层时也守得住同一套规则
 function fallbackRejection(req: IncomingMessage): 403 | undefined {
     const host = (headerOf(req, 'host') ?? '').replace(/:\d+$/u, '').replace(/^\[|\]$/gu, '')
     if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1') return 403
@@ -172,10 +174,12 @@ export function installLearningRoutes(ctx: Context, learning: LearningService): 
         return {ok: true, sessionId}
     }
 
-    // 学习 API 先过官方的 Host/Origin 与浏览器鉴权；写请求另需自定义头
+    // 学习 API 先过来源围栏；写请求另需自定义头
+    // 连接的准入接口换成了 admit（来源围栏 + 凭据认证），而本路由的凭据由宿主在
+    // webserver/authorize 里统一认证，admit 在此只会额外造 Peer 或因无凭据一律拒绝，
+    // 故这里按旧的来源围栏语义自己判，不降低安全性
     const rejectionOf = (req: IncomingMessage): number | undefined => {
-        const connection = ctx.get('connection')
-        const rejection = connection === undefined ? fallbackRejection(req) : connection.requestRejection(req)
+        const rejection = fallbackRejection(req)
         if (rejection !== undefined) return rejection
         return req.method === 'POST' && headerOf(req, 'x-dvs') !== '1' ? 403 : undefined
     }

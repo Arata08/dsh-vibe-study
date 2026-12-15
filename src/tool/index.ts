@@ -54,9 +54,24 @@ const AUTHORING: readonly LearningAudience[] = ['root', 'author']
 // 只读角色拿的：能看大纲、能读笔记、能查某次作答的终局，但改不了任何东西
 const READONLY: readonly LearningAudience[] = ['root', 'author', 'tutor']
 
-export function installLearningTools(ctx: Context, learning: LearningService): () => void {
-    const disposers: Array<() => void> = []
-    const register = (audiences: readonly LearningAudience[], tool: ToolDefinition) => disposers.push(ctx.tools.register(guardArgs(tool), {when: ({agent}) => audiences.includes(learning.audienceOf(agent))}))
+// 每个代理一份工具授予：按角色收紧它能看到的 DVS 工具
+interface ToolGrant {
+    readonly audience: LearningAudience
+    readonly dispose: () => void
+}
+
+// 工具安装器：按角色把工具发给各代理，角色变了可以重发
+export interface LearningTools {
+    /** 按各代理当前的角色重发工具 */
+    refresh(): void
+    /** 撤销全部授予并摘掉监听 */
+    dispose(): void
+}
+
+export function installLearningTools(ctx: Context, learning: LearningService): LearningTools {
+    // 0.3.0 起工具不再带 when 条件：可见范围改由各代理的作用域限制表达，越权调用由守卫兜底
+    const definitions: {readonly audiences: readonly LearningAudience[], readonly tool: ToolDefinition}[] = []
+    const register = (audiences: readonly LearningAudience[], tool: ToolDefinition) => { definitions.push({audiences, tool: guardArgs(tool)}) }
 
     register(AUTHORING, defineTool({
         name: 'allocate_artifact',
@@ -532,7 +547,65 @@ export function installLearningTools(ctx: Context, learning: LearningService): (
         presentCall: args => genericCard('更新笔记', 'other', args.note_id)
     }))
 
-    return () => { for (const dispose of disposers.reverse()) dispose() }
+    // 全局注册一次：所有代理都从这一份定义取用，各代理再按角色收紧自己看得到的范围
+    // 0.2 的宿主仍要求 register(def, {when})，0.3 移除了 when：两代都认的写法是
+    // 不传 when，靠各代理的作用域限制表达可见范围、靠守卫表达硬约束
+    const disposers: Array<() => void> = []
+    for (const item of definitions) disposers.push(ctx.tools.register(item.tool))
+
+    const byName = new Map(definitions.map(item => [item.tool.name, item]))
+
+    // 可见范围只是提示，守卫才是硬约束：角色不对的代理即便硬调也调不动
+    const offGuard = ctx.tools.guard(exec => {
+        const item = byName.get(exec.name)
+        if (item === undefined || exec.agent === undefined) return undefined
+        return item.audiences.includes(learning.audienceOf(exec.agent)) ? undefined : '这个工具不在你当前的角色权限内'
+    })
+
+    // 按角色发工具：角色变了就换一批限制，保证代理看到的工具与它的角色一致
+    const grants = new Map<Agent, ToolGrant>()
+
+    const grant = (agent: Agent): void => {
+        const audience = learning.audienceOf(agent)
+        const held = grants.get(agent)
+        if (held !== undefined && held.audience === audience) return
+        held?.dispose()
+
+        const denied = definitions.filter(item => !item.audiences.includes(audience)).map(item => item.tool.name)
+        // 作用域限制只收紧可见范围：宿主若不支持按代理作用域，这一层会失败，守卫仍会拦下越权调用
+        let disposeRestriction = () => {}
+        if (denied.length > 0) {
+            try {
+                disposeRestriction = agent.ctx.tools.restrict({deny: denied})
+            } catch {
+                disposeRestriction = () => {}
+            }
+        }
+        grants.set(agent, {audience, dispose: disposeRestriction})
+    }
+
+    const refresh = (): void => { for (const agent of [...grants.keys()]) grant(agent) }
+
+    const offCreated = ctx.on('agent/created', ({agent}) => { grant(agent) })
+    const offDisposed = ctx.on('agent/disposed', ({agent}) => {
+        grants.get(agent)?.dispose()
+        grants.delete(agent)
+    })
+
+    // 插件装载前就已在线的代理也要补发，否则它们一直看不到工具
+    for (const agent of ctx.get('agents')?.list() ?? []) grant(agent)
+
+    return {
+        refresh,
+        dispose() {
+            offCreated()
+            offDisposed()
+            offGuard()
+            for (const held of grants.values()) held.dispose()
+            grants.clear()
+            for (const dispose of disposers.reverse()) dispose()
+        },
+    }
 }
 
 function requireCwd(agent: Agent): string {

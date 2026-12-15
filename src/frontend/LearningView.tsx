@@ -230,7 +230,7 @@ function paneHeightOf(host: HTMLElement | null): number {
 }
 
 export function LearningView(props: LearningViewProps) {
-    const {api, notes, useLearning, useNotes, useProjection, useStore, actions, t, sessionId, openView} = props
+    const {api, notes, useLearning, useNotes, useProjection, useStore, actions, t, sessionId, switchToChat} = props
     const learning = useLearning(source => source.learning)
     const notesDomain = useNotes(source => source.notes)
     const projection = useProjection('dvsLearning') ?? {entered: false, activeOutlineId: null, delegatedFrom: null}
@@ -247,12 +247,12 @@ export function LearningView(props: LearningViewProps) {
     const currentSessionHasInband = allArtifacts.some(artifact => artifact.runs.some(run => run.inBandSessionId === String(sessionId)))
 
     // 到期复习是从会话头部的提醒卡投递的，投递后要把主区域切回对话
-    // 那张卡不在本视图的 props 里，故走一条进程内事件，免得为一件小事把 openView 传遍全局
+    // 那张卡不在本视图的 props 里，故走一条进程内事件，免得为一件小事把切视图的能力传遍全局
     useEffect(() => {
-        const onStarted = (): void => { openView('chat', '') }
+        const onStarted = (): void => { switchToChat() }
         window.addEventListener(DUE_REVIEW_STARTED_EVENT, onStarted)
         return () => { window.removeEventListener(DUE_REVIEW_STARTED_EVENT, onStarted) }
-    }, [openView])
+    }, [switchToChat])
 
     const refresh = useCallback(async (): Promise<void> => {
         setRefreshing(true)
@@ -279,7 +279,7 @@ export function LearningView(props: LearningViewProps) {
 
         // 交付完就把主区域切回对话：人此刻正停在纲目页，切会话并不会改变这一栏选中的视图，
         // 不显式切回去的话，课件呈现出去了、模型也开始批改了，用户却还盯着纲目树看不见
-        openView('chat', '')
+        switchToChat()
     }
 
     // 选了当前会话且它激活着别的大纲时，先问用户怎么处理；其余情况由后端在没有激活大纲时自动激活

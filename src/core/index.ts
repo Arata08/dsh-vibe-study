@@ -19,7 +19,7 @@ import type {ArtifactSummary, Outline, OutlinePhase, ReviewPlan, ReviewRating, R
 import type {SessionDvsLearningState} from '../shared/projection.ts'
 import {installCourseAuthoringSkill} from '../skill/index.ts'
 import {installLearningRoutes} from '../the-so-called-backend/index.ts'
-import {installLearningTools} from '../tool/index.ts'
+import {installLearningTools, type LearningTools} from '../tool/index.ts'
 import {ArtifactStore} from './artifact.ts'
 import {DataChangeBus} from './data-change-bus.ts'
 import {isValidArtifactId, LearningFiles} from './files.ts'
@@ -95,6 +95,7 @@ export class LearningService extends Service {
     readonly interactions = new InteractionService()
 
     private projection: ProjectionHandle<SessionDvsLearningState> | undefined
+    private learningTools: LearningTools | undefined
     private readonly previews = new PreviewKeyring() // 每个进程一份，用于签发只读预览凭证
     private readonly seenOutlineRevisions = new Map<string, number>() // 会话最近看到的大纲修订号，仅在本进程内有效
     private readonly readOutlineRevisions = new Map<string, number>() // 会话经 get_outline 或自身写入真正读到的大纲修订号，快照只记基线不算
@@ -107,8 +108,8 @@ export class LearningService extends Service {
 
         ctx.inject(['agents', 'webServer'], (scope: Context) => installLearningRoutes(scope, this))
 
-        // 工具全局注册一次，由 when 条件决定只对学习会话及其创作子代理声明
-        ctx.inject(['tools'], (scope: Context) => installLearningTools(scope, this))
+        // 工具全局注册一次，各代理再按角色收紧自己看得到的范围
+        ctx.inject(['tools'], (scope: Context) => { this.learningTools = installLearningTools(scope, this) })
 
         // 只允许一级子代理：DVS 子代理调用派出子代理的工具时一律拒绝
         ctx.inject(['tools'], (scope: Context) => {
@@ -155,6 +156,8 @@ export class LearningService extends Service {
             if (root !== null) {
                 recordLearningDelegateToSession(agent.session, String(root.id))
                 ctx.logger.info(`创作子代理 ${String(agent.id)} 已归属学习会话 ${String(root.id)}`)
+                // 子代理归属落定后角色才定为「创作子代理」，此时收紧它的工具范围
+                this.learningTools?.refresh()
             }
             return next()
         })
@@ -248,6 +251,8 @@ export class LearningService extends Service {
 
         recordLearningEnteredToSession(agent.session)
         this.ctx.logger.info(`会话 ${String(agent.id)} 进入氛围学习`)
+        // 角色从「与学习无关」变成「根学习会话」，工具授予要跟着换一批
+        this.learningTools?.refresh()
 
         agent.steer(noticeMessage('已进入氛围学习', bootMsg))
         return true
@@ -322,6 +327,8 @@ export class LearningService extends Service {
 
         // 归属先写进它自己的日志，冷恢复时不必依赖父会话仍在线
         recordLearningTutorToSession(opened.agent.session, parentSessionId)
+        // 答疑会话归属落定后角色才定为「只读答疑」，此时收紧它的工具范围
+        this.learningTools?.refresh()
 
         const inherited = parent.model.current()
         if (inherited !== undefined) opened.agent.model.select(inherited)
@@ -373,7 +380,10 @@ export class LearningService extends Service {
 
         if (tutor === undefined) throw new Error(`DVS：答疑会话 ${tutorSessionId} 不在线，无法登记`)
 
-        if (this.getCurrentSessionDvsLearningState(tutor).tutoredFrom === null) recordLearningTutorToSession(tutor.session, rootSessionId)
+        if (this.getCurrentSessionDvsLearningState(tutor).tutoredFrom === null) {
+            recordLearningTutorToSession(tutor.session, rootSessionId)
+            this.learningTools?.refresh()
+        }
 
         const root = agents.get(brandSessionId(rootSessionId))
         const inherited = root?.model.current()

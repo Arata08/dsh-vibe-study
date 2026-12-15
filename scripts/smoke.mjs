@@ -225,45 +225,74 @@ server.close()
 // ---工具：按会话角色声明，参数错误改写为中文---
 
 const tools = new Map()
-// 真宿主对同名工具会直接抛错并中断整批注册，这里必须同样严格，否则重复注册会悄悄溜过去
-installLearningTools({tools: {register: (def, options) => {
-    assert.equal(tools.has(def.name), false, `工具 ${def.name} 被注册了两次`)
-    tools.set(def.name, {def, options})
-    return () => {}
-}}}, learning)
-const agent = {id: 's1', session: {header: {cwd: ws}}}
-const whenOf = async (name, audience) => {
+const guards = []
+let deniedNames = []
+// 0.3.0 起工具没有 when 条件：可见范围由各代理的作用域限制表达，越权调用由守卫兜底
+const fakeAgent = {id: 's1', session: {header: {cwd: ws}}, ctx: {tools: {restrict: filter => { deniedNames = filter.deny ?? []; return () => { deniedNames = [] } }}}}
+const toolCtx = {
+    tools: {
+        register: def => {
+            assert.equal(tools.has(def.name), false, `工具 ${def.name} 被注册了两次`)
+            tools.set(def.name, def)
+            return () => {}
+        },
+        guard: guard => { guards.push(guard); return () => {} },
+    },
+    get: name => name === 'agents' ? {list: () => [fakeAgent]} : undefined,
+    on: () => () => {},
+}
+const toolInstaller = installLearningTools(toolCtx, learning)
+const agent = fakeAgent
+const visibleTo = (audience) => {
     const original = learning.audienceOf
     learning.audienceOf = () => audience
     try {
-        return await tools.get(name).options.when({agent})
+        toolInstaller.refresh()
+        return [...tools.keys()].filter(name => !deniedNames.includes(name)).sort()
+    } finally {
+        learning.audienceOf = original
+    }
+}
+const guardVerdict = (name, audience) => {
+    const original = learning.audienceOf
+    learning.audienceOf = () => audience
+    try {
+        return guards[0]({name, agent})
     } finally {
         learning.audienceOf = original
     }
 }
 
-await check('工具：未进入学习的会话一个都不声明，创作子代理与答疑子会话只拿只读与创作工具', async () => {
-    for (const name of tools.keys()) assert.equal(await whenOf(name, 'none'), false, name)
-    const authored = []
-    for (const name of tools.keys()) if (await whenOf(name, 'author')) authored.push(name)
-    assert.deepEqual(authored.sort(), ['allocate_artifact', 'get_note', 'get_outline', 'get_review_plan', 'get_run_outcome', 'filter_notes'].sort())
+await check('工具：未进入学习的会话一个都看不到，创作子代理与答疑子会话只拿只读与创作工具', async () => {
+    assert.deepEqual(visibleTo('none'), [])
+
+    const authored = visibleTo('author')
+    assert.deepEqual(authored, ['allocate_artifact', 'filter_notes', 'get_note', 'get_outline', 'get_review_plan', 'get_run_outcome'])
 
     // 答疑子会话只读：能看，但绝不能改
-    const tutored = []
-    for (const name of tools.keys()) if (await whenOf(name, 'tutor')) tutored.push(name)
-    assert.deepEqual(tutored.sort(), ['filter_notes', 'get_note', 'get_outline', 'get_run_outcome'].sort())
-    for (const name of ['update_outline', 'update_outline_workflow', 'present_artifact', 'save_feedback', 'ask_next_step']) assert.equal(await whenOf(name, 'tutor'), false, `答疑子会话不该拿到写工具 ${name}`)
+    const tutored = visibleTo('tutor')
+    assert.deepEqual(tutored, ['filter_notes', 'get_note', 'get_outline', 'get_run_outcome'])
 
-    assert.equal(await whenOf('update_outline', 'root'), true)
+    // 根学习会话拿全套
+    const root = visibleTo('root')
+    assert.ok(root.includes('update_outline'))
+    assert.ok(root.includes('mark_group_quizzed'))
+    assert.ok(root.includes('present_artifact'))
+})
 
-    // 分组小测的记账工具只给根学习会话：创作子代理与答疑会话都不该推进 Workflow
-    assert.equal(await whenOf('mark_group_quizzed', 'root'), true)
-    assert.equal(await whenOf('mark_group_quizzed', 'author'), false)
-    assert.equal(await whenOf('mark_group_quizzed', 'tutor'), false)
+await check('工具：越权调用被守卫拦下，角色对得上的一律放行', async () => {
+    assert.equal(guardVerdict('update_outline', 'root'), undefined)
+    assert.ok(typeof guardVerdict('update_outline', 'tutor') === 'string')
+    assert.ok(typeof guardVerdict('mark_group_quizzed', 'author') === 'string')
+    assert.ok(typeof guardVerdict('present_artifact', 'none') === 'string')
+    assert.equal(guardVerdict('allocate_artifact', 'author'), undefined)
+    assert.equal(guardVerdict('get_outline', 'tutor'), undefined)
+    // 不属于 DVS 的工具不受本守卫管辖
+    assert.equal(guardVerdict('some_other_plugin_tool', 'none'), undefined)
 })
 
 await check('工具：参数校验失败返回中文 error 结果而非抛出英文异常', async () => {
-    const execute = tools.get('allocate_artifact').def.execute
+    const execute = tools.get('allocate_artifact').execute
     const unparsable = await execute('{"kind": "les', {agent})
     assert.equal(unparsable.outcome, 'error')
     assert.ok(unparsable.detail.startsWith('参数 JSON 无法解析'))
