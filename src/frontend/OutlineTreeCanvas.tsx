@@ -4,7 +4,7 @@ import {useCallback, useEffect, useRef, useState} from 'react'
 import type {PointerEvent as ReactPointerEvent} from 'react'
 import clsx from 'clsx'
 import type {OutlineCardNode, OutlineTreeLayout} from './outlineTree.ts'
-import {CARD_W, MAX_SCALE, MIN_SCALE} from './outlineTree.ts'
+import {CARD_H, CARD_W, MAX_SCALE, MIN_SCALE} from './outlineTree.ts'
 import type {OutlineTreeLabels} from './contract.ts'
 import css from './OutlineTreeCanvas.module.css'
 
@@ -33,12 +33,12 @@ function clampScale(scale: number): number {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale))
 }
 
-// 分叉连线：从父卡底边中点竖直落下，再弯向子卡顶边中点
-// 先竖直后水平，分叉处的两三根线会共一段主干，读起来才像「从这里分开」
+// 分叉连线：从父卡右边中点水平伸出，再弯向子卡左边中点
+// 先水平后竖直，分叉处的两三根线会共一段主干，读起来才像「从这里分开」
 function forkPath(x1: number, y1: number, x2: number, y2: number): string {
-  const bend = Math.max(14, (y2 - y1) * 0.45)
-  if (Math.abs(x2 - x1) < 1) return `M${x1} ${y1} L${x2} ${y2}`
-  return `M${x1} ${y1} L${x1} ${y1 + bend} Q${x1} ${y2} ${x1 + Math.sign(x2 - x1) * Math.min(Math.abs(x2 - x1), bend)} ${y2} L${x2} ${y2}`
+  const bend = Math.max(14, (x2 - x1) * 0.45)
+  if (Math.abs(y2 - y1) < 1) return `M${x1} ${y1} L${x2} ${y2}`
+  return `M${x1} ${y1} L${x1 + bend} ${y1} Q${x2} ${y1} ${x2} ${y1 + Math.sign(y2 - y1) * Math.min(Math.abs(y2 - y1), bend)} L${x2} ${y2}`
 }
 
 // 把整棵树装进视口：缩放取横纵向的较小者，再居中
@@ -233,7 +233,7 @@ export function OutlineTreeCanvas({layout, selectedId, labels, onSelect, onToggl
               key={node.id}
               type="button"
               className={clsx(css.card, node.kind === 'group' && css.cardGroup, node.folded && css.cardFold, node.current && css.cardCurrent, node.folded && node.foldHoldsCurrent && css.cardFoldPath, node.completed && css.cardCompleted, node.id === selectedId && css.cardSelected)}
-              style={{transform: `translate(${point.x - CARD_W / 2}px, ${point.y}px)`}}
+              style={{transform: `translate(${point.x - CARD_W / 2}px, ${point.y - CARD_H / 2}px)`}}
               data-far={far ? '' : undefined}
               title={cardHint(node)}
               onClick={() => pick(node)}
