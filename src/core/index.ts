@@ -78,6 +78,15 @@ const DEFAULT_DELEGATION_TOOL_NAMES = ['subagent', 'subagent_fork', 'subagent_oa
 
 const EMPTY_STATE: SessionDvsLearningState = {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null}
 
+// sessionProjections.register 是异步的：在投影句柄就绪前直接从会话日志现场折叠，
+// 避免 /learn 恰好早于投影就绪时把已进入学习的 root 会话误判成 none（会落下永久 deny 限制）
+function foldDvsLearningState(session: Agent['session']): SessionDvsLearningState {
+    if (typeof session?.snapshotEvents !== 'function') return EMPTY_STATE
+    let state = dvsLearningProjection.init(session.header, session.inheritedEventCount)
+    for (const event of session.snapshotEvents()) state = dvsLearningProjection.apply(state, event)
+    return dvsLearningProjection.wire.view(state)
+}
+
 // ---实用小造---
 
 function noticeMessage(summary: string, text: string) {
@@ -147,6 +156,13 @@ export class LearningService extends Service {
 
         ctx.inject(['sessionProjections'], async (scope: Context) => {
             this.projection = await scope.sessionProjections.register(dvsLearningProjection)
+            // 投影就绪后重算工具授予：注册前已进入学习的会话要补上 root 权限
+            this.learningTools?.refresh()
+        })
+
+        // 进入学习、切换激活纲目、答疑/子代理归属等插件记录落盘后，角色可能发生变化，立即重算工具限制
+        ctx.on('session/event', (_session, event) => {
+            if (typeof event.type === 'string' && event.type.startsWith('plugin:dsh-vibe-study/')) this.learningTools?.refresh()
         })
 
         // 创作子代理首次开步前，把归属写进它自己的日志，使其冷恢复时不必依赖父会话仍然在线
@@ -208,7 +224,7 @@ export class LearningService extends Service {
     // ---实用会话状态取得---
 
     getCurrentSessionDvsLearningState(agent: Agent): SessionDvsLearningState {
-        return this.projection?.stateOf(agent.session) ?? EMPTY_STATE
+        return this.projection !== undefined ? this.projection.stateOf(agent.session) : foldDvsLearningState(agent.session)
     }
 
     // 判定会话角色。答疑子会话优先认自己那条记录；子代理一律不算根学习会话

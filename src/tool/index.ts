@@ -549,25 +549,11 @@ export function installLearningTools(ctx: Context, learning: LearningService): L
         presentCall: args => genericCard('更新笔记', 'other', args.note_id)
     }))
 
-    // 全局注册一份定义，各代理再按角色收紧自己看得到的范围；
-    // 宿主在工具重算、预设切换或中断恢复时可能撤回注册，所以注册状态保留可重建能力。
+    // 全局注册一次：所有代理都从这一份定义取用，各代理再按角色收紧自己看得到的范围
     // 0.2 的宿主仍要求 register(def, {when})，0.3 移除了 when：两代都认的写法是
     // 不传 when，靠各代理的作用域限制表达可见范围、靠守卫表达硬约束
-    const disposers = new Map<string, () => void>()
-    // 宿主撤回注册时 disposers 里仍留着旧 disposer，但这不代表当前注册表还认这些工具；
-    // 收到 tools/change 或 refresh 时强制重注册一次，避免工具面被宿主重算后永久丢失。
-    const registerDefinitions = (force = false): void => {
-        for (const item of definitions) {
-            if (!force && disposers.has(item.tool.name)) continue
-            try {
-                disposers.set(item.tool.name, ctx.tools.register(item.tool))
-            } catch (error: unknown) {
-                // 同名工具已被别的来源占用时不能覆盖别人的注册；记日志便于定位冲突
-                ctx.logger?.warn?.(`DVS 工具 ${item.tool.name} 注册失败：${error instanceof Error ? error.message : String(error)}`)
-            }
-        }
-    }
-    registerDefinitions()
+    const disposers: Array<() => void> = []
+    for (const item of definitions) disposers.push(ctx.tools.register(item.tool))
 
     const byName = new Map(definitions.map(item => [item.tool.name, item]))
 
@@ -581,10 +567,22 @@ export function installLearningTools(ctx: Context, learning: LearningService): L
     // 按角色发工具：角色变了就换一批限制，保证代理看到的工具与它的角色一致
     const grants = new Map<Agent, ToolGrant>()
 
+    // 宿主每次 register/restrict/dispose 都通过 ScopedLayers.effect 同步发出 tools/change。
+    // 本插件的 refresh 与角色限制重建本身也会改作用域，必须屏蔽自己引起的 tools/change，
+    // 否则 tools/change -> refresh -> restrict -> tools/change 会无限递归卡死宿主。
+    let syncing = false
+    const withSync = (fn: () => void): void => {
+        if (syncing) return
+        syncing = true
+        try {
+            fn()
+        } finally {
+            syncing = false
+        }
+    }
+
     const applyRestriction = (agent: Agent, audience: LearningAudience): ToolGrant => {
-        const denied = definitions
-            .filter(item => !item.audiences.includes(audience) && disposers.has(item.tool.name))
-            .map(item => item.tool.name)
+        const denied = definitions.filter(item => !item.audiences.includes(audience)).map(item => item.tool.name)
         // 作用域限制只收紧可见范围：宿主若不支持按代理作用域，这一层会失败，守卫仍会拦下越权调用
         let disposeRestriction = () => {}
         if (denied.length > 0) {
@@ -605,34 +603,43 @@ export function installLearningTools(ctx: Context, learning: LearningService): L
         grants.set(agent, applyRestriction(agent, audience))
     }
 
-    const activeAgents = (): Agent[] => {
-        const agents = new Set<Agent>([...grants.keys(), ...(ctx.get('agents')?.list() ?? [])])
-        return [...agents]
+    const activeAgents = (): Agent[] => [...new Set<Agent>([...grants.keys(), ...(ctx.get('agents')?.list() ?? [])])]
+
+    // 只重算各代理当前角色对应的限制；角色没变时不碰任何作用域，不产生 tools/change
+    const refresh = (): void => {
+        withSync(() => {
+            for (const agent of activeAgents()) {
+                try {
+                    grant(agent)
+                } catch (error: unknown) {
+                    // tools/change 的观察者抛错会连累宿主本次工具面重算，这里只记录并继续
+                    ctx.logger?.warn?.(`DVS 工具限制同步失败：${error instanceof Error ? error.message : String(error)}`)
+                }
+            }
+        })
     }
 
-    // 宿主撤回注册或重算工具面后，把注册与所有活跃代理的角色限制补回来
-    const restore = (): void => {
-        registerDefinitions(true)
-        for (const agent of activeAgents()) {
-            // 宿主可能重建了受限作用域，旧的 deny 限制要撤掉后按当前注册重发
-            grants.get(agent)?.dispose()
-            grants.delete(agent)
-            grant(agent)
-        }
-    }
-
-    const refresh = (): void => restore()
-
-    const offCreated = ctx.on('agent/created', ({agent}) => { registerDefinitions(); grant(agent) })
-    const offDisposed = ctx.on('agent/disposed', ({agent}) => {
-        grants.get(agent)?.dispose()
-        grants.delete(agent)
+    const offCreated = ctx.on('agent/created', ({agent}) => {
+        withSync(() => {
+            try {
+                grant(agent)
+            } catch (error: unknown) {
+                ctx.logger?.warn?.(`DVS 工具限制授予失败：${error instanceof Error ? error.message : String(error)}`)
+            }
+        })
     })
-    // 宿主重算工具面（预设切换等）会发 tools/change；注册若在重算中被撤回，在这里补回
-    const offToolsChange = ctx.on('tools/change', () => { restore() })
+    const offDisposed = ctx.on('agent/disposed', ({agent}) => {
+        withSync(() => {
+            const held = grants.get(agent)
+            grants.delete(agent)
+            held?.dispose()
+        })
+    })
+    // 宿主重算工具面（预设切换等）后核对一次角色限制；refresh 幂等，且自身写入被 withSync 屏蔽
+    const offToolsChange = ctx.on('tools/change', () => { refresh() })
 
     // 插件装载前就已在线的代理也要补发，否则它们一直看不到工具
-    for (const agent of ctx.get('agents')?.list() ?? []) grant(agent)
+    refresh()
 
     return {
         refresh,
@@ -643,8 +650,7 @@ export function installLearningTools(ctx: Context, learning: LearningService): L
             offToolsChange()
             for (const held of grants.values()) held.dispose()
             grants.clear()
-            for (const dispose of disposers.values()) dispose()
-            disposers.clear()
+            for (const dispose of disposers.reverse()) dispose()
         },
     }
 }

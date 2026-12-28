@@ -416,9 +416,46 @@ export function LearningView(props: LearningViewProps) {
 
             <Modal open={confirmDialog !== null} onClose={() => setConfirmDialog(null)} closeLabel={t('notes.cancel')} title="确认删除" footer={<><Button variant="outline" onClick={() => setConfirmDialog(null)}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { const run = confirmDialog?.run; setConfirmDialog(null); run?.() }}>确认</Button></>}><p className={css.inbandHint}>{confirmDialog?.text ?? ''}</p></Modal>
 
-            <Modal open={dialog?.stage === 'session'} onClose={() => setDialog(null)} closeLabel={t('notes.cancel')} title={t('artifact.inband.dialog.title')} footer={<><Button variant="outline" onClick={() => setDialog(null)}>{t('notes.cancel')}</Button>{recommended !== null && <Button variant="outline" onClick={() => chooseSession(recommended.sessionId)}>{`推荐：${recommended.title}`}</Button>}<Button variant="primary" disabled={currentSessionHasInband} onClick={() => chooseSession(String(sessionId))}>{t('artifact.inband.current')}</Button><Button variant="outline" onClick={() => chooseSession('')}>{t('artifact.inband.new')}</Button></>}><p className={css.inbandHint}>{currentSessionHasInband ? '当前会话已有正在进行的会话内呈现，可改用其他会话' : '选择由哪个会话的模型来呈现、批改并跟进'}{recommended !== null && `。「${recommended.title}」最近推进过所属大纲`}</p></Modal>
+            <Modal
+                open={dialog?.stage === 'session'}
+                onClose={() => setDialog(null)}
+                closeLabel={t('notes.cancel')}
+                title={t('artifact.inband.dialog.title')}
+                className={css.inbandDialog}
+                footer={(
+                    <div className={css.inbandFooter}>
+                        <Button size="sm" variant="outline" onClick={() => setDialog(null)}>{t('notes.cancel')}</Button>
+                        {recommended !== null && (
+                            <Button size="sm" variant="outline" title={`推荐：${recommended.title}`} onClick={() => chooseSession(recommended.sessionId)}>
+                                <span className={css.inbandButtonText}>{`推荐：${recommended.title}`}</span>
+                            </Button>
+                        )}
+                        <Button size="sm" variant="primary" disabled={currentSessionHasInband} onClick={() => chooseSession(String(sessionId))}>{t('artifact.inband.current')}</Button>
+                        <Button size="sm" variant="outline" onClick={() => chooseSession('')}>{t('artifact.inband.new')}</Button>
+                    </div>
+                )}
+            >
+                <p className={css.inbandHint}>{currentSessionHasInband ? '当前会话已有正在进行的会话内呈现，可改用其他会话' : '选择由哪个会话的模型来呈现、批改并跟进'}{recommended !== null && `。「${recommended.title}」最近推进过所属大纲`}</p>
+            </Modal>
 
-            {dialog?.stage === 'outline' && <Modal open onClose={() => setDialog(null)} closeLabel={t('notes.cancel')} title="当前会话激活着另一个大纲" footer={<><Button variant="outline" onClick={() => setDialog(null)}>取消这次会话内呈现</Button><Button variant="outline" onClick={() => void deliver(dialog.target, String(sessionId), 'keep')}>{dialog.target.kind === 'artifact' ? '仅回看（不切换）' : '不切换，直接开始'}</Button><Button variant="primary" onClick={() => void deliver(dialog.target, String(sessionId), 'switch')}>{dialog.target.kind === 'artifact' ? '切换并呈现' : '切换大纲并开始复习'}</Button></>}><p className={css.inbandHint}>{`当前会话激活的是「${dialog.activeOutlineTitle}」，而${dialog.target.kind === 'artifact' ? '该工件' : '该复习'}属于「${dialog.ownerOutlineTitle}」。切换后模型会按「${dialog.ownerOutlineTitle}」的进度跟进；不切换则${dialog.target.kind === 'artifact' ? '只作回看，不改变学习进度' : '照常复习，但会话的激活大纲保持不变'}。`}</p></Modal>}
+            {dialog?.stage === 'outline' && (
+                <Modal
+                    open
+                    onClose={() => setDialog(null)}
+                    closeLabel={t('notes.cancel')}
+                    title="当前会话激活着另一个大纲"
+                    className={css.inbandDialog}
+                    footer={(
+                        <div className={css.inbandFooter}>
+                            <Button size="sm" variant="outline" onClick={() => setDialog(null)}>取消</Button>
+                            <Button size="sm" variant="outline" onClick={() => void deliver(dialog.target, String(sessionId), 'keep')}>{dialog.target.kind === 'artifact' ? '仅回看（不切换）' : '不切换，直接开始'}</Button>
+                            <Button size="sm" variant="primary" onClick={() => void deliver(dialog.target, String(sessionId), 'switch')}>{dialog.target.kind === 'artifact' ? '切换并呈现' : '切换大纲并开始复习'}</Button>
+                        </div>
+                    )}
+                >
+                    <p className={css.inbandHint}>{`当前会话激活的是「${dialog.activeOutlineTitle}」，而${dialog.target.kind === 'artifact' ? '该工件' : '该复习'}属于「${dialog.ownerOutlineTitle}」。切换后模型会按「${dialog.ownerOutlineTitle}」的进度跟进；不切换则${dialog.target.kind === 'artifact' ? '只作回看，不改变学习进度' : '照常复习，但会话的激活大纲保持不变'}。`}</p>
+                </Modal>
+            )}
         </div>
     )
 }

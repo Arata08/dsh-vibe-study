@@ -412,31 +412,108 @@ await check('工具：未进入学习的会话一个都看不到，创作子代�
     assert.ok(root.includes('present_artifact'))
 })
 
-await check('工具：宿主撤回 DVS 注册后（tools/change 或 refresh）自动补回，且角色限制保持', () => {
+await check('工具：tools/change 不会因 register/restrict/dispose 自触发递归（2.1.3 回归）', () => {
+    const changeHandlers = new Set()
+    const registrations = new Map()
+    let registerCalls = 0
+    let restrictCalls = 0
+    let currentDeny = null
+    let emitDepth = 0
+    const emitToolsChange = () => {
+        emitDepth += 1
+        assert.ok(emitDepth < 50, 'tools/change 出现递归')
+        try {
+            for (const handler of [...changeHandlers]) handler()
+        } finally {
+            emitDepth -= 1
+        }
+    }
+    const recAgent = {
+        id: 's-recursion',
+        session: {header: {cwd: ws}},
+        ctx: {tools: {
+            restrict: filter => {
+                restrictCalls += 1
+                currentDeny = filter.deny ?? null
+                emitToolsChange() // 宿主 ScopedLayers.effect 默认 notify
+                return () => { restrictCalls += 1; currentDeny = null; emitToolsChange() }
+            },
+        }},
+    }
+    const recCtx = {
+        tools: {
+            register: def => {
+                registerCalls += 1
+                registrations.set(def.name, def)
+                emitToolsChange() // 宿主 register 也会同步发 tools/change
+                return () => { registrations.delete(def.name); emitToolsChange() }
+            },
+            guard: () => () => {},
+        },
+        get: name => name === 'agents' ? {list: () => [recAgent]} : undefined,
+        on: (event, handler) => {
+            if (event !== 'tools/change') return () => {}
+            changeHandlers.add(handler)
+            return () => changeHandlers.delete(handler)
+        },
+    }
+
     const original = learning.audienceOf
-    learning.audienceOf = () => 'root'
+    let audience = 'none'
+    learning.audienceOf = () => audience
     try {
-        toolInstaller.refresh()
-        const before = tools.size
-        assert.equal(before, 21)
+        const installer = installLearningTools(recCtx, learning)
+        assert.equal(registerCalls, 21, '21 个工具只注册一次')
+        assert.equal(registrations.size, 21)
+        assert.equal(currentDeny?.length, 21, 'none 角色的初始限制应是全部 21 个')
 
-        // 模拟宿主重算工具面时撤掉全部 DVS 注册
-        tools.clear()
-        toolCtx.emit('tools/change')
-        assert.equal(tools.size, before, 'tools/change 后应自动重新注册全部 DVS 工具')
-        assert.ok(tools.has('update_outline'))
-        assert.ok(tools.has('present_artifact'))
+        // 角色从 none 变成 root：refresh 仅撤掉旧 deny 限制，不重复注册工具
+        audience = 'root'
+        installer.refresh()
+        assert.equal(currentDeny, null, 'root 不应保留 deny 限制')
+        assert.equal(registerCalls, 21, 'refresh 不应重复注册')
 
-        // 模拟宿主直接撤掉注册但没有派 tools/change 事件：refresh 也要补回
-        tools.delete('update_outline')
-        toolInstaller.refresh()
-        assert.ok(tools.has('update_outline'), 'refresh 应补回缺失的注册')
-        assert.equal(tools.size, before)
+        // 外部再发 tools/change：角色未变，不得再产生 register/restrict 调用
+        const callsBefore = registerCalls + restrictCalls
+        emitToolsChange()
+        emitToolsChange()
+        assert.equal(registerCalls + restrictCalls, callsBefore, '稳态 tools/change 应为空操作')
+
+        // 角色再次收紧再放开，仍能正常撤换限制
+        audience = 'tutor'
+        installer.refresh()
+        assert.equal(currentDeny?.length, 17)
+        audience = 'root'
+        installer.refresh()
+        assert.equal(currentDeny, null)
+        assert.equal(registerCalls, 21)
+        installer.dispose()
     } finally {
         learning.audienceOf = original
     }
+})
 
-    // 角色限制在恢复后仍然正确：tutor 看不到写工具
+await check('投影：sessionProjections 未就绪时从会话日志现场折叠，已 enter 的会话仍判为 root', () => {
+    const savedProjection = learning.projection
+    learning.projection = undefined
+    try {
+        const enteredSession = {
+            header: {id: 'race-entered', cwd: ws},
+            inheritedEventCount: 0,
+            snapshotEvents: () => [record('enter', {})],
+        }
+        assert.equal(learning.getCurrentSessionDvsLearningState({session: enteredSession}).entered, true)
+        assert.equal(learning.audienceOf({session: enteredSession}), 'root')
+
+        const freshSession = {header: {id: 'race-fresh', cwd: ws}, inheritedEventCount: 0, snapshotEvents: () => []}
+        assert.equal(learning.getCurrentSessionDvsLearningState({session: freshSession}).entered, false)
+        assert.equal(learning.audienceOf({session: freshSession}), 'none')
+    } finally {
+        learning.projection = savedProjection
+    }
+})
+
+await check('工具：角色限制恢复后 tutor 仍看不到写工具', () => {
     const tutored = visibleTo('tutor')
     assert.ok(!tutored.includes('update_outline'))
     assert.ok(tutored.includes('get_outline'))

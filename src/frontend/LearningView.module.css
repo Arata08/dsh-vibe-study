@@ -554,3 +554,34 @@
   font-size: 13px;
   line-height: 20px;
 }
+
+/* 会话内呈现的选择弹窗：按钮多、会话标题可能较长，默认 380px 宽度会把按钮文字挤成多行。
+   加宽这两个弹窗；footer 里的按钮保持单行，放不下时整颗按钮换到下一行，而不是拆开文字。 */
+.inbandDialog.inbandDialog {
+  width: min(600px, 100%);
+}
+
+.inbandFooter {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.inbandFooter > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* 推荐按钮带会话标题：过长时省略，完整标题看 title 提示，弹窗正文里也会再显示一次 */
+.inbandButtonText {
+  display: inline-block;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
