@@ -164,9 +164,9 @@ export function collapseGroups(cards: readonly OutlineCardNode[], collapsed: Rea
   return out
 }
 
-// 横向展开的整洁布局：同一层往右走，兄弟分支上下分行、父节点在子节点左边
+// 横向展开的整洁布局：同一组内的课时从左往右排，不同组从上往下排（各自占一条纵向带）
 // 一节课学完可以从它分叉出多条后续，必须用能表达「并列」的排法，
-// 否则两条分支会叠在同一行上分不清；纲目整体也从左往右铺开
+// 否则两条分支会叠在同一行上分不清；父节点始终在子节点左边
 export function layoutOutlineTree(cards: readonly OutlineCardNode[]): OutlineTreeLayout {
   const byId = new Map(cards.map(card => [card.id, card]))
   const children = new Map<string, OutlineCardNode[]>()
@@ -223,7 +223,40 @@ export function layoutOutlineTree(cards: readonly OutlineCardNode[]): OutlineTre
       return {maxRow, maxCol}
     }
 
-    // 顺序：孩子们接在同一行，一个接一个往右
+    // 分组：同一组里的课时横向排开；组内若还嵌套了子分组，不同子分组各自另起一行、从上到下排
+    if (card.kind === 'group') {
+      let nextCol = column + 1
+      let cursorRow = row
+      let maxRow = row
+      let maxCol = column
+      let lessonsOnRow = false
+
+      for (const kid of kids) {
+        if (kid.kind === 'group') {
+          // 子分组是另一条纵向带：若当前行已摆了课时，先换行；子分组排在父分组卡片右侧并逐行向下叠放
+          if (lessonsOnRow) cursorRow = maxRow + 1
+          const span = place(kid, cursorRow, column + 1, depth + 1)
+          maxRow = Math.max(maxRow, span.maxRow)
+          maxCol = Math.max(maxCol, span.maxCol)
+          cursorRow = maxRow + 1
+          nextCol = column + 1
+          lessonsOnRow = false
+        } else {
+          if (!lessonsOnRow) {
+            lessonsOnRow = true
+            nextCol = column + 1
+          }
+          const span = place(kid, cursorRow, nextCol, depth + 1)
+          nextCol = span.maxCol + 1
+          if (span.maxCol > maxCol) maxCol = span.maxCol
+          if (span.maxRow > maxRow) maxRow = span.maxRow
+        }
+      }
+
+      return {maxRow, maxCol}
+    }
+
+    // 顺序（支线内部不构成新叉口的单链）：孩子们接在同一行，一个接一个往右
     let next = column + 1
     let maxCol = column
     let maxRow = row
@@ -237,8 +270,29 @@ export function layoutOutlineTree(cards: readonly OutlineCardNode[]): OutlineTre
     return {maxRow, maxCol}
   }
 
-  let nextCol = 0
-  for (const root of roots) nextCol = place(root, 0, nextCol, 0).maxCol + 1
+  // 顶层：不同的组各自占一条纵向带，从上到下叠放；没有归组（直接挂在根上）的课时仍横向排在同一行
+  let bandMaxRow = -1
+  let placingRootLessons = false
+  let rootLessonRow = 0
+  let rootLessonCol = 0
+  for (const root of roots) {
+    if (root.kind === 'group') {
+      const row = bandMaxRow + 1
+      const span = place(root, row, 0, 0)
+      bandMaxRow = Math.max(bandMaxRow, span.maxRow)
+      placingRootLessons = false
+      rootLessonCol = 0
+    } else {
+      if (!placingRootLessons) {
+        rootLessonRow = bandMaxRow + 1
+        rootLessonCol = 0
+        placingRootLessons = true
+      }
+      const span = place(root, rootLessonRow, rootLessonCol, 0)
+      rootLessonCol = span.maxCol + 1
+      bandMaxRow = Math.max(bandMaxRow, span.maxRow)
+    }
+  }
 
   const edges = forkEdges(placed, children, pos)
 

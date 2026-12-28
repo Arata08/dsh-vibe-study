@@ -1,6 +1,6 @@
 {
   "name": "dsh-vibe-study",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Vibe Study，DeepSeek Harness 的一款氛围学习插件",
   "repository": {"type": "git", "url": "git+https://github.com/Arata08/dsh-vibe-study.git"},
   "homepage": "https://github.com/Arata08/dsh-vibe-study#readme",
@@ -22,7 +22,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p src/frontend/tsconfig.json && tsdown",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p src/frontend/tsconfig.json --noEmit",
-    "smoke": "node scripts/smoke.mjs && node scripts/smoke-sidechat.mjs",
+    "smoke": "node scripts/smoke.mjs && node scripts/smoke-sidechat.mjs && node scripts/smoke-outline.mjs",
     "prepare": "pnpm build"
   },
   "dependencies": {
