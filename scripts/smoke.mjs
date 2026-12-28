@@ -350,6 +350,7 @@ server.close()
 
 const tools = new Map()
 const guards = []
+const listeners = new Map()
 let deniedNames = []
 // 0.3.0 起工具没有 when 条件：可见范围由各代理的作用域限制表达，越权调用由守卫兜底
 const fakeAgent = {id: 's1', session: {header: {cwd: ws}}, ctx: {tools: {restrict: filter => { deniedNames = filter.deny ?? []; return () => { deniedNames = [] } }}}}
@@ -357,13 +358,20 @@ const toolCtx = {
     tools: {
         register: def => {
             assert.equal(tools.has(def.name), false, `工具 ${def.name} 被注册了两次`)
+            const removed = () => { if (tools.get(def.name) === def) tools.delete(def.name) }
             tools.set(def.name, def)
-            return () => {}
+            return removed
         },
         guard: guard => { guards.push(guard); return () => {} },
     },
     get: name => name === 'agents' ? {list: () => [fakeAgent]} : undefined,
-    on: () => () => {},
+    on: (event, handler) => {
+        const set = listeners.get(event) ?? new Set()
+        set.add(handler)
+        listeners.set(event, set)
+        return () => set.delete(handler)
+    },
+    emit: event => { for (const handler of listeners.get(event) ?? []) handler({}) },
 }
 const toolInstaller = installLearningTools(toolCtx, learning)
 const agent = fakeAgent
@@ -402,6 +410,36 @@ await check('工具：未进入学习的会话一个都看不到，创作子代�
     assert.ok(root.includes('update_outline'))
     assert.ok(root.includes('mark_group_quizzed'))
     assert.ok(root.includes('present_artifact'))
+})
+
+await check('工具：宿主撤回 DVS 注册后（tools/change 或 refresh）自动补回，且角色限制保持', () => {
+    const original = learning.audienceOf
+    learning.audienceOf = () => 'root'
+    try {
+        toolInstaller.refresh()
+        const before = tools.size
+        assert.equal(before, 21)
+
+        // 模拟宿主重算工具面时撤掉全部 DVS 注册
+        tools.clear()
+        toolCtx.emit('tools/change')
+        assert.equal(tools.size, before, 'tools/change 后应自动重新注册全部 DVS 工具')
+        assert.ok(tools.has('update_outline'))
+        assert.ok(tools.has('present_artifact'))
+
+        // 模拟宿主直接撤掉注册但没有派 tools/change 事件：refresh 也要补回
+        tools.delete('update_outline')
+        toolInstaller.refresh()
+        assert.ok(tools.has('update_outline'), 'refresh 应补回缺失的注册')
+        assert.equal(tools.size, before)
+    } finally {
+        learning.audienceOf = original
+    }
+
+    // 角色限制在恢复后仍然正确：tutor 看不到写工具
+    const tutored = visibleTo('tutor')
+    assert.ok(!tutored.includes('update_outline'))
+    assert.ok(tutored.includes('get_outline'))
 })
 
 await check('工具：越权调用被守卫拦下，角色对得上的一律放行', async () => {
