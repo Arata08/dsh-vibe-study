@@ -118,7 +118,7 @@ export type InteractionCardProps = PropsRuntime<typeof CORDIS_SLOT_INPUT_DOCK> &
 export interface PresentToolViewInject {
   readonly resolveDescriptor: (cwd: string, callId: string) => Promise<ArtifactRunDescriptor | null> // 根据 cwd + callId 获取运行中展示的规范描述符
   readonly abortRun: (descriptor: ArtifactRunDescriptor) => Promise<void>
-  readonly onOpenTutor: () => Promise<void> // 为本会话开一个只读答疑子会话并打开它
+  readonly onOpenTutor: (quoteText?: string) => Promise<void> // 为本会话开一个只读答疑子会话并打开它；带 quoteText 时顺便把引文写进输入框
   readonly notes: NotesCardInject // 全屏课件右上角也要能翻笔记，故把笔记操作一并带进来
   readonly hooks: {readonly notes: HostObservable<NotesSourceSnapshot>, readonly learning: HostObservable<LearningSourceSnapshot>} // 笔记域快照与头部笔记卡同源；学习域只为「归属」下拉取大纲列表
 }

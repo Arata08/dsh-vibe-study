@@ -1,14 +1,13 @@
 // present_artifact 工具视图：主体跟随 Tool Call，Run 只作为该调用当前或最后一次呈现的附属事实
 
-import {useEffect, useRef, useState} from 'react'
+import {Fragment, useEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import {centerColumnRight} from './fullscreen-layout.ts'
 import type {ToolResultNode} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {PresentToolViewProps} from './contract.ts'
 import type {ArtifactRunDescriptor} from '../shared/api.ts'
 import {PRESENT_FOCUS_EVENT} from '../shared/constants.ts'
-import {NotesPanel} from './NotesPanel.tsx'
-import {appendQuoteToSideChat, quoteBlockOf, waitForSideChatComposer} from './sidechat-quote.ts'
+import {NotesFloatingWindow} from './NotesFloatingWindow.tsx'
 import css from './PresentArtifactToolView.module.css'
 
 type SettleOutcome = 'completed' | 'aborted' | 'timed-out' | 'interrupted' | 'error'
@@ -42,7 +41,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
     const notesDomain = useNotes(source => source.notes)
     // 笔记的「归属」下拉要列大纲，学习域读不到时退化成只剩「不归属任何大纲」
     const outlines = useLearning(source => source.learning).data?.outlines ?? []
-    // 笔记抽屉：与课件并排放在同一块舞台里，左右各占一边，谁也不盖谁
+    // 笔记悬浮窗：随学随记，独立于课件布局流；右侧栏打开子会话时也浮在左侧课件区域上方，不会被挤到课件下面
     const [notesOpen, setNotesOpen] = useState(false)
     const settled = 'kind' in block
     const outcome = settled ? settleOutcomeOf(block) : null
@@ -117,11 +116,12 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
         }
     }
 
-    // 课件里右键「引用到右侧追问」：课件在不透明源里，选文只能靠它 postMessage 送过来
-    // 追问会话没开就先开一条，再把引文写进它的输入框，用户接着补问题即可
-    // 必须认准是这一张 iframe 发的：聊天流里每张课件都挂了一份监听，
-    // 不按来源过滤的话，一次引用会被每张旧课件各写一遍，输入框里堆出一串重复引文
+    // 课件里右键「引用到右侧追问」：课件在不透明源里，选文只能靠它 postMessage 送过来。
+    // 每个课件对应的 present_artifact 工具视图都挂在自己的主会话（sessionId）下，引文必须写进这张课件所属主会话的答疑子会话，
+    // 不能去猜「屏幕上当前开着哪个输入框」，否则多张课件时会被别的会话的输入框抢走。
     const frameRef = useRef<HTMLIFrameElement | null>(null)
+    const openTutorRef = useRef(onOpenTutor)
+    openTutorRef.current = onOpenTutor
     useEffect(() => {
         const onMessage = (event: MessageEvent): void => {
             if (event.source !== frameRef.current?.contentWindow) return
@@ -129,25 +129,17 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
             if (data === null || typeof data !== 'object' || data.source !== 'dvs-artifact' || data.type !== 'quote') return
             if (typeof data.text !== 'string' || data.text.trim() === '') return
 
-            const block = quoteBlockOf(data.text.trim())
-
-            // 输入框已经在（追问开着）：直接写进去，不打断用户正在看的东西
-            if (appendQuoteToSideChat(block)) return
-
-            void (async (): Promise<void> => {
-                try {
-                    await onOpenTutor()
-                    await waitForSideChatComposer(4000)
-                    if (!appendQuoteToSideChat(block)) setTutorError(t('present.quoteFailed'))
-                } catch (error: unknown) {
-                    setTutorError(error instanceof Error ? error.message : String(error))
-                }
-            })()
+            // 统一走 onOpenTutor(quote)：内部会复用当前课件所属主会话的答疑会话（已开则置前并写入引文，未开则新建/恢复并写入），
+            // 既不会抢别的会话的输入框，也不会重复写入两次。
+            setTutorError(null)
+            void openTutorRef.current(data.text.trim()).catch((error: unknown) => {
+                setTutorError(error instanceof Error ? error.message : String(error))
+            })
         }
 
         window.addEventListener('message', onMessage)
         return () => window.removeEventListener('message', onMessage)
-    }, [onOpenTutor, t])
+    }, [])
 
     // Run 一终结就自动退出全屏：否则遮罩还盖着整个页面，而课件与退出按钮都已按 runCanRemainActive 卸掉，人就被困在空白全屏里
     useEffect(() => { if (settled) setFullscreen(false) }, [settled])
@@ -233,7 +225,6 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
             {expanded && descriptor !== null && runCanRemainActive && (
                 <div className={css.stage}>
                     <div className={css.frameWrap}><div className={css.urlBar}><span className={css.urlLabel}>{t('present.url')}</span><span className={css.url}>{descriptor.url}</span></div><iframe ref={frameRef} key={frameKey} className={css.frame} src={descriptor.url} title={descriptor.title} sandbox={FRAME_SANDBOX} allow="clipboard-write"/></div>
-                    {notesOpen && <aside className={css.notesPane}><div className={css.notesPaneHead}><span className={css.notesPaneTitle}>{t('card.notes.title')}</span><button type="button" className={css.miniButton} onClick={() => setNotesOpen(false)}>{t('present.notesClose')}</button></div><div className={css.notesPaneBody}><NotesPanel domain={notesDomain} card={notes} outlines={outlines} t={t}/></div></aside>}
                 </div>
             )}
             {expanded && descriptor !== null && !runCanRemainActive && <div className={css.status}>本次 Run 已终结</div>}
@@ -275,17 +266,21 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
     }, [fullscreenActive])
 
     // 原位只留一根「已全屏」的提示条，不给它再撑一块空白
-    if (fullscreenActive) {
-        return (
-            <>
-                <div className={css.placeholder} ref={rootRef} data-outcome={outcome ?? 'running'}><span className={css.placeholderText}>{`课件已全屏打开 · ${descriptor?.title ?? ''}`}</span></div>
-                {createPortal(<div className={css.root} data-fullscreen data-dvs-present data-outcome={outcome ?? 'running'} style={{right: rightGap > 0 ? `${rightGap}px` : undefined}}>{head}{body}</div>, document.body)}
-            </>
-        )
-    }
-
-    return (
+    const lesson = fullscreenActive ? (
+        <>
+            <div className={css.placeholder} ref={rootRef} data-outcome={outcome ?? 'running'}><span className={css.placeholderText}>{`课件已全屏打开 · ${descriptor?.title ?? ''}`}</span></div>
+            {createPortal(<div className={css.root} data-fullscreen data-dvs-present data-outcome={outcome ?? 'running'} style={{right: rightGap > 0 ? `${rightGap}px` : undefined}}>{head}{body}</div>, document.body)}
+        </>
+    ) : (
         <div className={css.root} ref={rootRef} data-settled={settled || undefined} data-outcome={outcome ?? 'running'}>{head}{body}</div>
     )
-}
 
+    // 笔记悬浮窗作为独立的稳定后代渲染：全屏切换、课件折叠、Run 终结都不会重挂它，
+    // 正在编辑的草稿与浮窗位置得以保留（NotesPanel 自身也通过 portal 把编辑/查看浮窗挂到 body）
+    return (
+        <>
+            <Fragment key="lesson">{lesson}</Fragment>
+            <NotesFloatingWindow key="notes-window" open={notesOpen} onClose={() => { setNotesOpen(false) }} domain={notesDomain} card={notes} outlines={outlines} t={t}/>
+        </>
+    )
+}

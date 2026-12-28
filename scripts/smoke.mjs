@@ -11,7 +11,7 @@ import {dvsLearningProjection} from '../lib/core/projection.js'
 import {renderSnapshot} from '../lib/core/prompt.js'
 import {presentSessionTitle, renderPresentInstruction, resolveArtifactOwner} from '../lib/core/panel-intent.js'
 import {installLearningRoutes} from '../lib/the-so-called-backend/index.js'
-import {recordWorkspaceHashIdByGeneratingItFromItsCwd} from '../lib/the-so-called-backend/workspace-hash-id-related.js'
+import {getWorkspaceCwdOrNullByItsHashId, recordWorkspaceHashIdByGeneratingItFromItsCwd} from '../lib/the-so-called-backend/workspace-hash-id-related.js'
 import {installLearningTools} from '../lib/tool/index.js'
 import {generateWorkspaceHashIdOf} from '../lib/util/identifiers.js'
 
@@ -35,19 +35,143 @@ assert.ok(learning !== undefined, '学习服务未能挂载')
 // ---会话投影：插件记录的折叠---
 
 const record = (type, data) => ({type: `plugin:dsh-vibe-study/${type}`, ignorable: true, seq: 0, time: 0, data})
-const fold = events => events.reduce((state, event) => dvsLearningProjection.apply(state, event), dvsLearningProjection.init())
+const fold = (events, header, inheritedEventCount) => events.reduce((state, event) => dvsLearningProjection.apply(state, event), dvsLearningProjection.init(header, inheritedEventCount))
+const viewOf = (events, header, inheritedEventCount) => dvsLearningProjection.wire.view(fold(events, header, inheritedEventCount))
 
 await check('投影：进入单向、纲目后写后得、子代理与答疑归属只认第一条', () => {
-    assert.deepEqual(fold([]), {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null})
-    assert.deepEqual(fold([record('enter', {}), record('change-outline', {outlineId: 'a'}), record('change-outline', {outlineId: null}), record('enter', {})]), {entered: true, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null})
-    assert.equal(fold([record('delegate', {rootSessionId: 'r1'}), record('delegate', {rootSessionId: 'r2'})]).delegatedFrom, 'r1')
-    assert.equal(fold([record('tutor', {rootSessionId: 't1'}), record('tutor', {rootSessionId: 't2'})]).tutoredFrom, 't1')
+    assert.deepEqual(viewOf([]), {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null})
+    assert.deepEqual(viewOf([record('enter', {}), record('change-outline', {outlineId: 'a'}), record('change-outline', {outlineId: null}), record('enter', {})]), {entered: true, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null})
+    assert.equal(viewOf([record('delegate', {rootSessionId: 'r1'}), record('delegate', {rootSessionId: 'r2'})]).delegatedFrom, 'r1')
+    assert.equal(viewOf([record('tutor', {rootSessionId: 't1'}), record('tutor', {rootSessionId: 't2'})]).tutoredFrom, 't1')
+    assert.equal(viewOf([record('tutor', {rootSessionId: 't1'})]).entered, false)
 })
 
 await check('投影：非 ignorable、非本插件或载荷无效的事件一律忽略', () => {
-    assert.equal(fold([{type: 'plugin:dsh-vibe-study/enter', data: {}}]).entered, false)
-    assert.equal(fold([record('change-outline', {outlineId: 42})]).activeOutlineId, null)
-    assert.equal(fold([{type: 'feedback/record', ignorable: true, data: {text: 'x'}}]).entered, false)
+    assert.equal(viewOf([{type: 'plugin:dsh-vibe-study/enter', data: {}}]).entered, false)
+    assert.equal(viewOf([record('change-outline', {outlineId: 42})]).activeOutlineId, null)
+    assert.equal(viewOf([{type: 'feedback/record', ignorable: true, data: {text: 'x'}}]).entered, false)
+})
+
+// ---官方 sidechat（origin: 'side'）的继承边界与答疑角色---
+
+await check('投影：官方 sidechat fork 跳过继承前缀里的父会话进入/归属，只认 session/end-seed 之后的自有记录', () => {
+    const seededHeader = {id: 'child-side', isSeeded: true, origin: 'side', parentSession: 'root-1'}
+    // 按宿主 buildForkSeed 规则构造：父前缀 [0..k]，end-seed 位于 seq = k+1，inheritedEventCount = endSeed.seq
+    const makeForkLog = (inheritedEvents, ownEvents = []) => {
+        const prefix = inheritedEvents.map((e, seq) => ({...e, seq}))
+        const endSeed = {type: 'session/end-seed', seq: prefix.length, time: 0, data: {inherited: true}}
+        const cut = endSeed.seq
+        const all = [...prefix, endSeed, ...ownEvents.map((e, i) => ({...e, seq: cut + 1 + i}))]
+        return {events: all, cut}
+    }
+
+    // 1) 从已进入学习的主会话 /side 出来（未打 tutor 标记）：不能继承 entered=true 变成第二个根学习会话
+    const plainLog = makeForkLog([record('enter', {}), record('change-outline', {outlineId: 'math'})])
+    const plainSideState = viewOf(plainLog.events, seededHeader, plainLog.cut)
+    assert.equal(plainSideState.entered, false, '未打标记的 /side 不应继承 entered')
+    assert.equal(plainSideState.tutoredFrom, null)
+    assert.equal(plainSideState.activeOutlineId, 'math')
+
+    // 2) 打上 tutor 标记后：tutoredFrom 落定，audienceOf 认它为 tutor，且 entered 在线缆值里恒为 false
+    const markedLog = makeForkLog([record('enter', {}), record('change-outline', {outlineId: 'math'})], [record('tutor', {rootSessionId: 'root-1'})])
+    const markedEvents = markedLog.events
+    const markedTutor = viewOf(markedEvents, seededHeader, markedLog.cut)
+    assert.equal(markedTutor.tutoredFrom, 'root-1')
+    assert.equal(markedTutor.entered, false)
+    assert.equal(markedTutor.activeOutlineId, 'math')
+
+    // audienceOf 对标记后的 origin:'side' 子会话判为只读 tutor（不是 root 也不是 author）。
+    // smoke 的裸 Context 没挂 sessionProjections 服务，这里挂一个按宿主 buildCell 同款方式折叠的替身 projection：
+    // 先取全量 snapshotEvents() 交给 init(header, inheritedEventCount)，由投影自身跳过继承前缀
+    const savedProjection = learning.projection
+    learning.projection = {
+        stateOf: session => session.snapshotEvents().reduce((state, event) => dvsLearningProjection.apply(state, event), dvsLearningProjection.init(session.header, session.inheritedEventCount ?? 0)),
+    }
+    try {
+        const fakeTutorAgent = {
+            id: 'child-side',
+            session: {
+                header: {id: 'child-side', isSeeded: true, origin: 'side', parentSession: 'root-1'},
+                inheritedEventCount: markedLog.cut,
+                snapshotEvents: () => markedEvents,
+            },
+        }
+        assert.equal(learning.audienceOf(fakeTutorAgent), 'tutor')
+        const plainMarkedSourceLog = makeForkLog([record('enter', {})])
+        const fakePlainSideAgent = {
+            id: 'plain-side',
+            session: {
+                header: {id: 'plain-side', isSeeded: true, origin: 'side', parentSession: 'root-1'},
+                inheritedEventCount: plainMarkedSourceLog.cut,
+                snapshotEvents: () => plainMarkedSourceLog.events,
+            },
+        }
+        assert.equal(learning.audienceOf(fakePlainSideAgent), 'none')
+
+        // 3) 从 tutor 会话再 /side 分叉：继承前缀里有父会话的 tutor 记录，子会话不能继承 tutoredFrom
+        const secondGenLog = makeForkLog([record('tutor', {rootSessionId: 'root-1'})])
+        const tutorSessionEvents = secondGenLog.events
+        const secondGenUnmarked = viewOf(tutorSessionEvents, seededHeader, secondGenLog.cut)
+        assert.equal(secondGenUnmarked.tutoredFrom, null, 'tutor 的普通 /side 分叉不能继承 tutoredFrom')
+        assert.equal(learning.audienceOf({id: 'second-gen', session: {header: seededHeader, inheritedEventCount: secondGenLog.cut, snapshotEvents: () => tutorSessionEvents}}), 'none')
+    } finally {
+        learning.projection = savedProjection
+    }
+
+    const secondGenMarkedLog = makeForkLog([record('tutor', {rootSessionId: 'root-1'})], [record('tutor', {rootSessionId: 'root-1'})])
+    const secondGenMarked = viewOf(secondGenMarkedLog.events, seededHeader, secondGenMarkedLog.cut)
+    assert.equal(secondGenMarked.tutoredFrom, 'root-1')
+})
+
+await check('投影：多代 fork 含多个祖先 session/end-seed 时按 inheritedEventCount 精确跳过继承前缀', () => {
+    // 第 1 代：root -> gen1（seq 0: enter, seq 1: endSeed, seq 2: tutor）
+    // 第 2 代：从 gen1 再 fork -> gen2（继承 seq 0..2，追加 seq 3: endSeed -> inheritedEventCount = 4；seq 4 起才是 gen2 自有事件）
+    const endSeed1 = {type: 'session/end-seed', seq: 1, time: 0, data: {inherited: true}}
+    const endSeed2 = {type: 'session/end-seed', seq: 3, time: 0, data: {inherited: true}}
+    const inheritedPrefix = [record('enter', {}), endSeed1, record('tutor', {rootSessionId: 'root-1'}), endSeed2]
+    assert.equal(inheritedPrefix.length, 4)
+
+    // 未打新标记：不能继承第 1 代的 enter 或 tutor
+    const gen2Unmarked = viewOf(inheritedPrefix, {isSeeded: true}, 4)
+    assert.deepEqual(gen2Unmarked, {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null})
+
+    // 打了新 tutor 标记（记在第 4 条即 seq 4 之后）：只认自有标记
+    const gen2Marked = viewOf([...inheritedPrefix, record('tutor', {rootSessionId: 'root-2'})], {isSeeded: true}, 4)
+    assert.equal(gen2Marked.tutoredFrom, 'root-2')
+    assert.equal(gen2Marked.entered, false)
+
+    // 非 seeded 会话 inheritedEventCount = 0：一切照常折叠
+    const normal = viewOf([record('enter', {}), record('tutor', {rootSessionId: 'root-3'})], {isSeeded: false}, 0)
+    assert.equal(normal.tutoredFrom, 'root-3')
+    assert.equal(normal.entered, false)
+})
+
+await check('工作区 ID 反查 CWD：兼容 DSH 0.3 的 workspace.path 与 DSH 0.4 的 environments.mainDirectory（无 workspace.path 时不抛错）', () => {
+    const cwdA = '/tmp/dvs-ws-03'
+    const cwdB = '/tmp/dvs-ws-04'
+    const cwdC = '/tmp/dvs-ws-04-fallback'
+    const envB = 'env-test-b'
+    const envC = 'env-test-c'
+
+    // 0.3 形态：记录上直接有 path
+    const reg03 = {list: () => [{path: cwdA}]}
+    assert.equal(getWorkspaceCwdOrNullByItsHashId({get: name => name === 'workspaceRegistry' ? reg03 : undefined}, generateWorkspaceHashIdOf(cwdA)), cwdA)
+
+    // 0.4 形态：没有 path，只有 defaultEnvironmentId + environments.mainDirectory
+    const reg04 = {
+        list: () => [{path: undefined, defaultEnvironmentId: envB}, {defaultEnvironmentId: envC}],
+        environments: {
+            mainDirectory: id => {
+                if (id === envB) return cwdB
+                throw new Error('environment not found')
+            },
+            get: id => id === envC ? {resources: [{kind: 'dir', path: cwdC}]} : undefined,
+        },
+    }
+    const fakeCtx04 = {get: name => name === 'workspaceRegistry' ? reg04 : undefined}
+    assert.equal(getWorkspaceCwdOrNullByItsHashId(fakeCtx04, generateWorkspaceHashIdOf(cwdB)), cwdB)
+    assert.equal(getWorkspaceCwdOrNullByItsHashId(fakeCtx04, generateWorkspaceHashIdOf(cwdC)), cwdC, 'mainDirectory 不可用时退回环境资源列表第一个 dir')
+    assert.equal(getWorkspaceCwdOrNullByItsHashId(fakeCtx04, '000000000000'), null, '找不到匹配工作区返回 null 而非抛错')
 })
 
 // ---快照文案---
@@ -304,6 +428,60 @@ await check('工具：参数校验失败返回中文 error 结果而非抛出英
     const valid = await execute({kind: 'quiz'}, {agent})
     assert.equal(valid.outcome, 'succeeded')
     assert.match(valid.artifact_id, /^[a-f0-9]{16}$/u)
+})
+
+await check('工具：update_outline 的 tree 在模型侧 schema 中显式为 array，不再是无 type 的 annotation-only', () => {
+    const definition = tools.get('update_outline')
+    assert.equal(definition.parameters.properties.tree.type, 'array')
+    assert.equal(definition.parameters.properties.tree.items.type, 'object')
+    assert.equal(definition.parameters.properties.tree.items.additionalProperties, true)
+    // 强约束在模型侧生效：字符串 tree 会被宿主拒绝并改写为中文错误（不会被当成合法数组）
+    assert.ok(Array.isArray(definition.parameters.properties.tree.examples[0]))
+})
+
+await check('工具：update_outline 接受正常数组 tree，也兼容模型把 tree 序列化成 JSON 字符串的旧调用', async () => {
+    const execute = tools.get('update_outline').execute
+
+    const ok = await execute({outline_id: null, title: '测试大纲', tree: [{kind: 'lesson', title: '第一课'}]}, {agent})
+    assert.equal(ok.outcome, 'succeeded')
+    assert.equal(ok.outline.title, '测试大纲')
+    assert.equal(ok.outline.tree[0].kind, 'lesson')
+    assert.equal(ok.outline.tree[0].title, '第一课')
+
+    const nested = await execute({outline_id: null, title: '嵌套大纲', tree: [{kind: 'group', title: '基础篇', children: [{kind: 'lesson', title: '第一课'}]}]}, {agent})
+    assert.equal(nested.outcome, 'succeeded')
+    assert.equal(nested.outline.tree[0].kind, 'group')
+    assert.equal(nested.outline.tree[0].children[0].title, '第一课')
+
+    const stringified = await execute({outline_id: null, title: '字符串树大纲', tree: JSON.stringify([{kind: 'lesson', title: '第一课'}])}, {agent})
+    assert.equal(stringified.outcome, 'succeeded')
+    assert.equal(stringified.outline.title, '字符串树大纲')
+    assert.equal(stringified.outline.tree[0].title, '第一课')
+
+    const badJson = await execute({outline_id: null, title: '坏树', tree: 'not-json'}, {agent})
+    assert.equal(badJson.outcome, 'error')
+    assert.ok(badJson.detail.includes('tree') || badJson.detail.startsWith('参数不符合工具契约'))
+
+    const wrongShape = await execute({outline_id: null, title: '坏树', tree: {kind: 'lesson', title: '第一课'}}, {agent})
+    assert.equal(wrongShape.outcome, 'error')
+    assert.ok(wrongShape.detail.includes('tree') || wrongShape.detail.startsWith('参数不符合工具契约'))
+})
+
+await check('工具：save_feedback 的 feedback 显式为 object，并兼容字符串化 JSON 对象', async () => {
+    const definition = tools.get('save_feedback')
+    assert.equal(definition.parameters.properties.feedback.type, 'object')
+    assert.equal(definition.parameters.properties.feedback.additionalProperties, true)
+
+    const fbArtifact = await learning.allocateArtifact(ws, 'lesson')
+    await writeFile(fbArtifact.path, HTML_V1)
+    const fbRun = await learning.obtainDirectRun(ws, 'lesson', fbArtifact.artifactId)
+    await learning.finishRun(fbRun, {state: 'completed', payload: {ok: true}})
+
+    const execute = definition.execute
+    const saved = await execute({kind: 'lesson', artifact_id: fbArtifact.artifactId, run_id: fbRun.runId, feedback: JSON.stringify({score: 88, comment: '不错'})}, {agent})
+    assert.equal(saved.outcome, 'succeeded')
+    const stored = await learning.runs.feedback(fbRun)
+    assert.deepEqual(stored.payload, {score: 88, comment: '不错'})
 })
 
 // ---分组结业：提议小测的时机---

@@ -56,12 +56,31 @@ src/
 角色的判定顺序（`audienceOf`）：
 
 1. 有 `tutoredFrom` → `tutor`（答疑子会话，只读只答）
-2. 是 sidechat 线程 → `tutor`（better-sidebar 建的侧边对话也是答疑，不能让它落到 author 拿到写工具）
+2. 旧版 better-sidebar 的 sidechat 线程（`origin === 'subagent'` 且 `subagent/descriptor.provider === 'sidechat'`）→ `tutor`（仅兼容存量旧线程）
 3. 有 `delegatedFrom` 或从父会话推得出学习根 → `author`（创作子代理）
-4. 本会话已进入学习 → `root`
+4. 本会话自身有 `entered` 记录 → `root`
 5. 其余 → `none`
 
-投影只认每条记录的第一条，且只认 `ignorable` 的本插件事件；进入是单向的，不会因为后续事件被撤销。这样冷恢复时不必依赖父会话还活着——创作子代理在第一次 `agent/pre-step` 时就把归属写进自己的日志。
+投影只认每条记录的第一条，且只认 `ignorable` 的本插件事件；进入是单向的，不会因为后续事件被撤销。对于 `isSeeded` 的分叉会话（如官方 `remote.sidechat.fork` 切出的 `origin: 'side'` 子会话），折叠器在 `init(header, inheritedEventCount)` 中记录继承前缀长度 `inheritedRemaining`，在 `apply` 中跳过前 `inheritedEventCount` 条继承事件里的 `enter` / `delegate` / `tutor` 归属记录（只同步父会话激活大纲作上下文）：否则官方侧边答疑会话会把父会话的 `enter` 继承成 `entered: true` 从而拿到写工具，反过来从 tutor 再分叉的普通会话也不该继承 `tutoredFrom`。按计数跳过而不是遇到第一个 `session/end-seed` 就停止，是因为多代分叉的继承前缀里可能包含祖先的 `end-seed` 标记。官方侧边答疑的只读身份由前端 `fork` 成功后调用 `/learning/api/tutor/mark`（`markTutorSession`）写入的 `plugin:dsh-vibe-study/tutor` 事件建立。
+
+### 跨 DSH 0.3 / 0.4 兼容约定
+
+- `MessageSourceMap` 统一声明在 `@deepseek-ai/dsh-llm/types` 子入口（0.3 与 0.4 同源），函数 `createUserMessage` 仍从 `@deepseek-ai/dsh-llm` 导入。
+- 读取 Host `workspaceRegistry` 主目录时优先取旧字段 `workspace.path`，缺省（DSH 0.4 移除实体 `Workspace.path`）时回退 `workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)`，再回退环境 `resources` 中第一个 `kind === 'dir'` 的路径；全程做非空字符串与异常保护。前端线上 `WorkspaceView.path` 两版均保留，无需改动。
+- 读取官方侧边对话 Remote 服务时按完整服务键依次尝试 `remote:sidechat`（DSH 0.4 标准键）与 `remote.sidechat`（DSH 0.3 旧键），兼容 DSH 0.4.0-rc.1 的临时点号兼容层移除后的未来版本。
+- `engines.dsh` 使用 `">=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"`，配合宿主插件管理器的 `{ includePrerelease: true }` 匹配规则，精确放行所有 `0.3.x` 与 `0.4.0-rc.1+` 的预发布和正式版本，同时拒绝 `0.4.0-alpha.*` 与 `0.5.0`。
+
+### 侧边答疑的打开链路
+
+课件「有问题」按钮与右键「引用到右侧追问」统一调用前端 `openOrFocusTutorSession(ctx, sessionId, quoteText?)`（`src/frontend/sidechat-tutor.ts`）：
+
+1. 读取完整服务名 `remote:sidechat` / `remote.sidechat`（官方 `@deepseek-ai/dsh-client-ui-sidechat` 挂载）与 `sidebarRight`（宿主右侧栏）；
+2. 复用顺序：DVS 自有 localStorage 键 `dvs:sidechat-thread:v1`（校验会话仍在客户端列表且未归档，已静默归档则尝试 `uiWorkspace.unarchiveSession` 恢复，失败则清缓存）→ 后端 `/learning/api/tutor`（`findTutorSession` 查活跃与未归档历史答疑会话）→ `remote.sidechat.fork({sessionId, titlePrefix})` 新建；
+3. 新建后调用 `markTutorSession(childId, rootSessionId)` 写入 `tutoredFrom`（失败则直接报错，不放行未收紧工具的会话）；
+4. 等待子会话进入客户端 `sessions.list` 后调用 `sidebarRight.openResourceIn(mounted ?? rootSessionId, 'dsh-resource://sidechat/session/' + encodeURIComponent(childId), {kind: 'sidechat'})`；
+5. 带 `quoteText` 时通过 `sessions.retain(childId, {source: 'sidechat', facets: {conversation: true}})` 等 `reference.ready`，再用 `conversation.input.for(reference.binding.ctx).insertQuote(text)` 写入引用块（失败回退 `setDraft` 引用块文本），完成后立即 `reference.release()`。
+
+该链路不调用 better-sidebar 的 `sidebar/api/sidechat.start` 与 `betterSidebar.openTab`，不装 `dsh-better-sidebar` 也可正常使用。
 
 ## 四、工具矩阵
 

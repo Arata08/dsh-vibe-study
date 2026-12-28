@@ -46,7 +46,9 @@ const OUTLINE_TREE_EXAMPLES: JsonValue = [
     // 支线示例：第二课答疑后从它岔出一条支线，支线自己是这条分支的第一课，可以接着往下长
     [{kind: 'group', title: '基础篇', children: [{kind: 'lesson', title: '第一课'}, {kind: 'lesson', title: '第二课', children: [{kind: 'lesson', title: '支线：第二课的追问', children: [{kind: 'lesson', title: '支线下一课'}]}]}, {kind: 'lesson', title: '第三课（主线）'}]}],
 ]
-const OUTLINE_TREE_SCHEMA = {type: 'json', required: true, description: '嵌套 OutlineNode 数组。分组节点：{id?: string, kind: "group", title: string, description?: string, children: OutlineNode[]}；课程节点：{id?: string, kind: "lesson", title: string, description?: string, children?: OutlineNode[]}。课程节点的 children 是从这一课岔出去的分支，**每一个孩子都是一条独立分支的第一课**，而不是「原来的下一课」：主线的顺序由同一个分组里的兄弟课时决定，跟 children 无关。因此答疑后要加支线时，把支线课时放进当前课程的 children，它就成为一条并列的分支主线；支线自己还能再挂 children 继续往下长，那是这条分支内部的下一课。只挂一个孩子也同样是分支，不会被当成主线里的顺序课时。学哪条由 update_outline_workflow 的 current_lesson_id 决定。更新已有大纲时先读取原大纲，并保留每个既有节点的原 id；只有新节点可以省略 id，由系统生成。tree 只描述标题、说明和拓扑，不得传入 artifactId、artifactBindings、artifact_bindings、workflow、state、parentId 或 order。工件绑定必须使用 update_outline_artifact_binding。', examples: OUTLINE_TREE_EXAMPLES} as const
+// 必须是显式数组 schema：作者侧的 `type: 'json'` 编译到模型侧只剩 description/examples、没有 `type: 'array'` 约束，
+// 模型（如 hy4.1-flash）就会把树序列化成 JSON 字符串传入，随后在运行时被「tree 必须是数组」拒绝
+const OUTLINE_TREE_SCHEMA = {type: 'array', required: true, items: {type: 'object', additionalProperties: true}, description: '嵌套 OutlineNode 数组。分组节点：{id?: string, kind: "group", title: string, description?: string, children: OutlineNode[]}；课程节点：{id?: string, kind: "lesson", title: string, description?: string, children?: OutlineNode[]}。课程节点的 children 是从这一课岔出去的分支，**每一个孩子都是一条独立分支的第一课**，而不是「原来的下一课」：主线的顺序由同一个分组里的兄弟课时决定，跟 children 无关。因此答疑后要加支线时，把支线课时放进当前课程的 children，它就成为一条并列的分支主线；支线自己还能再挂 children 继续往下长，那是这条分支内部的下一课。只挂一个孩子也同样是分支，不会被当成主线里的顺序课时。学哪条由 update_outline_workflow 的 current_lesson_id 决定。更新已有大纲时先读取原大纲，并保留每个既有节点的原 id；只有新节点可以省略 id，由系统生成。tree 只描述标题、说明和拓扑，不得传入 artifactId、artifactBindings、artifact_bindings、workflow、state、parentId 或 order。工件绑定必须使用 update_outline_artifact_binding。', examples: OUTLINE_TREE_EXAMPLES} as const
 
 // 工具按会话角色声明：根学习会话拿全套，创作子代理只拿创作与只读工具
 const ROOT: readonly LearningAudience[] = ['root']
@@ -148,10 +150,10 @@ export function installLearningTools(ctx: Context, learning: LearningService): L
         presentCall: args => genericCard('读取 Run 终局', 'read', args.run_id)
     }))
 
-    register(ROOT, defineTool({
+    register(ROOT, withJsonStringCompat(defineTool({
         name: 'save_feedback',
         description: '为一个已 completed 的 Run 保存不透明批改载荷。不要复述完整题干，使用题号或简短引用定位。',
-        parameters: {kind: KIND_SCHEMA, artifact_id: ARTIFACT_ID_SCHEMA, run_id: {type: 'string', required: true}, feedback: {...FREE_JSON, required: true, description: '任意 JSON 批改载荷'}},
+        parameters: {kind: KIND_SCHEMA, artifact_id: ARTIFACT_ID_SCHEMA, run_id: {type: 'string', required: true}, feedback: {...FREE_OBJECT, description: '任意 JSON 批改载荷（JSON 对象，须包含 score 与 comment）'}},
         output: {schema: {oneOf: [{type: 'object', additionalProperties: false, properties: {outcome: {type: 'string', required: true, const: 'succeeded'}, run_id: {type: 'string', required: true}}}, ERROR_OUTCOME]}, render: (_args, value) => textBlocks(value)},
         async execute(args: {kind: ArtifactKind; artifact_id: string; run_id: string; feedback: JsonValue}, exec) {
             const agent = requireAgent(exec)
@@ -164,7 +166,7 @@ export function installLearningTools(ctx: Context, learning: LearningService): L
             }
         },
         presentCall: args => genericCard('保存批改', 'other', args.run_id)
-    }))
+    }), 'feedback', 'object'))
 
     register(READONLY, defineTool({
         name: 'get_outline',
@@ -189,7 +191,7 @@ export function installLearningTools(ctx: Context, learning: LearningService): L
     // TIPS：工具，更新大纲
     // 这里刻意不弹确认框：大纲只是「打算学什么」的骨架，写错了随时能再 update 一次，
     // 不像笔记那样承载用户自己的文字。少一次弹窗，进入学习的路就少一次卡顿
-    register(ROOT, defineTool({
+    register(ROOT, withJsonStringCompat(defineTool({
         name: 'update_outline',
         description: '创建或更新树形大纲的标题、说明和拓扑，不设置工件绑定，也不改变根级 Workflow。outline_id，如是更新原有大纲则必须传入其，而新建大纲时也须显式传入 null。更新前先调用 get_outline，并保留既有节点 ID。本工具直接落盘，不会询问用户确认。',
         parameters: {outline_id: {required: true, description: '必须明确选择操作：传 null 表示新建大纲；传入原有大纲 ID 表示更新该大纲。更新时不得省略、伪造或改写 ID；传入不存在的 ID 会返回错误。', oneOf: [{type: 'string'}, {type: 'null'}]}, title: {type: 'string', required: true}, tree: OUTLINE_TREE_SCHEMA},
@@ -198,7 +200,7 @@ export function installLearningTools(ctx: Context, learning: LearningService): L
             const agent = requireAgent(exec)
             const cwd = requireCwd(agent)
             try {
-                if (!Array.isArray(args.tree)) return {outcome: 'error' as const, detail: 'tree 必须是数组'}
+                if (!Array.isArray(args.tree)) return {outcome: 'error' as const, detail: 'tree 必须是数组，形如 [{"kind":"lesson","title":"第一课"}]'}
 
                 const outline = await learning.normalizeOutline(cwd, {title: args.title, tree: args.tree as unknown as OutlineNode[]}, args.outline_id)
                 const saved = await learning.saveOutline(cwd, outline, agent)
@@ -208,7 +210,7 @@ export function installLearningTools(ctx: Context, learning: LearningService): L
             }
         },
         presentCall: args => genericCard(args.outline_id === null ? '创建大纲' : '更新大纲', 'other', args.title)
-    }))
+    }), 'tree', 'array'))
 
     // 绑定只是把已存在的工件挂到课程上，可随时解除，不写用户内容，因此不弹确认框
     register(ROOT, defineTool({
@@ -632,4 +634,30 @@ function guardArgs(tool: ToolDefinition): ToolDefinition {
             return {outcome: 'error', detail: `参数不符合工具契约：${error.violations.join('；')}。请对照参数说明修正后重发`}
         }
     }}
+}
+
+// 部分模型会把结构化参数序列化成 JSON 字符串再传入（`defineTool` 在 execute 之前就做参数校验，因此在进入校验前还原）。
+// 模型侧看到的仍是强类型 schema（array/object），这里只兼容旧模型/旧会话已经生成的字符串化调用；
+// 不是合法 JSON 或解析后类型不符时原样放行，由 defineTool 的参数校验按 schema 返回明确错误。
+function withJsonStringCompat(tool: ToolDefinition, key: string, expected: 'array' | 'object'): ToolDefinition {
+    const execute = tool.execute.bind(tool)
+    return {
+        ...tool,
+        async execute(args, exec) {
+            if (args !== null && typeof args === 'object' && !Array.isArray(args)) {
+                const record = args as Record<string, unknown>
+                const raw = record[key]
+                if (typeof raw === 'string' && raw.trim() !== '') {
+                    try {
+                        const parsed: unknown = JSON.parse(raw)
+                        const matches = expected === 'array' ? Array.isArray(parsed) : parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+                        if (matches) return execute({...record, [key]: parsed}, exec)
+                    } catch {
+                        // 非法 JSON：保留原参数，让 schema 校验给出错误
+                    }
+                }
+            }
+            return execute(args, exec)
+        },
+    }
 }

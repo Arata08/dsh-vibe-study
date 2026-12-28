@@ -11,6 +11,7 @@ import z from '@deepseek-ai/schemastery'
 import type {Agent} from '@deepseek-ai/dsh-agent'
 import type {FSRS} from 'ts-fsrs'
 import {boundContextSummary, createUserMessage, type ContextFormed} from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-llm/types' // MessageSourceMap 在 0.3 与 0.4 都定义在该子路径（根入口在 0.4 不再接收合并）
 import {installLearnCommand} from '../command/index.ts'
 import type {ArtifactId, ArtifactKind} from '../shared/artifacts.ts'
 import {CORDIS_CONTEXT_LEARNING, CORDIS_SECTION_SNAPSHOT} from '../shared/constants.ts'
@@ -51,8 +52,8 @@ interface SessionTitleRenamer {
     rename(session: Agent['session'], title: string): unknown
 }
 
-// DVS 注入会话的消息来源，按 DSH 约定由生产方自行声明
-declare module '@deepseek-ai/dsh-llm' {
+// DVS 注入会话的消息来源，按 DSH 约定由生产方自行声明（合并到 /types 子入口，兼容 DSH 0.3 与 0.4）
+declare module '@deepseek-ai/dsh-llm/types' {
     interface MessageSourceMap {
         'dsh-vibe-study': {kind: 'dsh-vibe-study'} & ContextFormed
     }
@@ -73,7 +74,7 @@ export type LearningAudience = 'root' | 'author' | 'tutor' | 'none'
 
 // 官方会派出子代理的工具名，DVS 子代理不得再调用它们（只允许一级子代理）
 const LIVE_AGENT_WAIT_MS = 5_000
-const DEFAULT_DELEGATION_TOOL_NAMES = ['subagent', 'subagent_fork', 'subagent_oar', 'ralph', 'spawn_teammate']
+const DEFAULT_DELEGATION_TOOL_NAMES = ['subagent', 'subagent_fork', 'subagent_oar', 'spawn_teammate']
 
 const EMPTY_STATE: SessionDvsLearningState = {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null}
 
@@ -217,9 +218,9 @@ export class LearningService extends Service {
         // 答疑子会话：只读，不推进任何状态
         if (state.tutoredFrom !== null) return 'tutor'
 
-        // side chat 线程（better-sidebar 建的侧边对话）也是答疑：它带 subagent/descriptor
-        // 且 provider 为 sidechat。不认它的话它会落到下面的 author 分支，
-        // 拿到 allocate_artifact 这类写工具，与「只答问、不改状态」的定位相违
+        // 旧版 better-sidebar 的 side chat 线程（origin: 'subagent' 且带 provider=sidechat 的 subagent/descriptor）也是答疑。
+        // 官方 @deepseek-ai/dsh-client-ui-sidechat 建的侧边会话是 origin: 'side'，不带该 descriptor，
+        // 它的答疑身份由 markTutorSession 写入的 tutoredFrom 判定（上面第一条已覆盖）。
         if (agent.session.header.origin === 'subagent' && isSidechatThread(agent.session)) return 'tutor'
 
         if (agent.session.header.origin !== 'subagent') return state.entered ? 'root' : 'none'
@@ -348,34 +349,58 @@ export class LearningService extends Service {
         return {sessionId: String(opened.agent.id)}
     }
 
-    // 查主会话是否已有答疑会话，有就返回其 id（供前端复用，不再重复建）
-    findTutorSession(rootSessionId: string): string | null {
+    // 查主会话是否已有可复用的答疑会话，有就返回其 id（供前端复用，不再重复建）。
+    // 官方 sidechat 页签关闭未使用会话时会静默归档（archiveUnused），归档的不复用；
+    // 未归档但当前不在线的答疑会话则通过会话目录 + 归属投影找出来。
+    async findTutorSession(rootSessionId: string): Promise<string | null> {
         const agents = this.ctx.get('agents')
         if (agents === undefined) throw new Error('DVS：宿主没有 agents 服务，无法查询答疑会话')
 
+        const rootKey = brandSessionId(rootSessionId)
+        const archived = new Set((this.ctx.get('workspaceRegistry') as {archivedSessionIds?: readonly string[]} | undefined)?.archivedSessionIds ?? [])
+        const matches = (session: {header: {id: unknown; parentSession?: unknown; origin?: string}}): boolean => session.header.parentSession === rootKey && session.header.origin !== 'subagent' && !archived.has(String(session.header.id))
+
         for (const existing of agents.list()) {
-            if (existing.session.header.parentSession !== brandSessionId(rootSessionId)) continue
-            if (existing.session.header.origin === 'subagent') continue
+            if (!matches(existing.session)) continue
             if (this.getCurrentSessionDvsLearningState(existing).tutoredFrom !== null) return String(existing.id)
+        }
+
+        // 查会话目录里未归档、非子代理、谱系属于该主会话的记录；目录条目自带 summary 投影，
+        // dvsLearning.tutoredFrom 非空即可直接复用（无需把冷会话唤醒成 Agent）
+        const controller = this.ctx.get('sessionController') as {list?: (signal?: AbortSignal) => Promise<readonly {sessionId?: string; parentSessionId?: string; origin?: string; projections?: {values?: {dvsLearning?: {tutoredFrom?: string | null}}}}[]>} | undefined
+        if (typeof controller?.list !== 'function') return null
+
+        try {
+            const rows = await controller.list()
+            for (const row of rows) {
+                if (typeof row.sessionId !== 'string' || row.sessionId.length === 0) continue
+                if (row.parentSessionId !== rootSessionId || row.origin === 'subagent' || archived.has(row.sessionId)) continue
+                if (agents.get(brandSessionId(row.sessionId)) !== undefined) continue // 上面已查过活跃会话
+                if (row.projections?.values?.dvsLearning?.tutoredFrom != null) return row.sessionId
+            }
+        } catch (error: unknown) {
+            this.ctx.logger.warn('查询历史答疑会话失败：', error)
         }
 
         return null
     }
 
-    // 给会话打答疑归属标记：只写事件、不建会话
-    // 建会话必须走前端 ctx.sessions.create({workspaceId}) 才会挂进工作区；
-    // side chat 的线程则由 better-sidebar 建好后送过来登记
+    // 给会话打答疑归属标记：只写事件、不建会话。
+    // 官方侧边答疑会话由前端调 remote.sidechat.fork 建好（origin: 'side'，已挂进源会话所属工作区）后送过来登记
     async markTutorSession(tutorSessionId: string, rootSessionId: string): Promise<boolean> {
         const agents = this.ctx.get('agents')
         if (agents === undefined) throw new Error('DVS：宿主没有 agents 服务，无法登记答疑会话')
 
-        // 两条路都得走：agents.get 只查活跃注册表，而 side chat 的线程可能是冷恢复的
-        // （它自己取父会话时也是「先查活跃，再走 sessionController.resolveAgent」）
-        let tutor = agents.get(brandSessionId(tutorSessionId))
+        // 两条路都得走：agents.get 只查活跃注册表，而侧边答疑会话可能是冷恢复的。
+        // sessionController.resolveAgent 返回 {agent}（失败时抛 RemoteError 或返回 {error}），做一层形状兼容。
+        let tutor: Agent | undefined = agents.get(brandSessionId(tutorSessionId))
         if (tutor === undefined) {
-            const controller = this.ctx.get('sessionController') as {resolveAgent?: (sessionId: ReturnType<typeof brandSessionId>) => Promise<{agent?: Agent} | undefined>} | undefined
-            const resolved = await controller?.resolveAgent?.(brandSessionId(tutorSessionId)).catch(() => undefined)
-            tutor = resolved?.agent
+            const controller = this.ctx.get('sessionController') as {resolveAgent?: (sessionId: ReturnType<typeof brandSessionId>) => Promise<unknown>} | undefined
+            const resolved: unknown = await controller?.resolveAgent?.(brandSessionId(tutorSessionId)).catch(() => undefined)
+            if (resolved !== undefined && resolved !== null && typeof resolved === 'object') {
+                if ('agent' in resolved) tutor = (resolved as {agent?: Agent}).agent
+                else if ('session' in resolved) tutor = resolved as Agent
+            }
         }
 
         if (tutor === undefined) throw new Error(`DVS：答疑会话 ${tutorSessionId} 不在线，无法登记`)

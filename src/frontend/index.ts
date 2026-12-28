@@ -10,7 +10,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client' // 仅用于�
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client' // 仅用于合并 ctx.slots 的 Context 类型
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client' // 仅用于合并 conversation.view、header utilities 等 SlotMap 类型
 import type {ConversationStore} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import {abortRun, buildNotesActions, createDirectRun, deleteLearningEntity, fetchLearningData, fetchLearningWorkspace, fetchNotes, inbandPresentExisting, lastSideChatThread, markTutorSession, openDataChangeStream, openInteractionStream, rememberSideChatThread, respondToInteraction, resolveDescriptor, runUrl, startDueReview, startSideChat} from './api.ts'
+import {abortRun, buildNotesActions, createDirectRun, deleteLearningEntity, fetchLearningData, fetchLearningWorkspace, fetchNotes, inbandPresentExisting, openDataChangeStream, openInteractionStream, respondToInteraction, resolveDescriptor, runUrl, startDueReview} from './api.ts'
+import {openOrFocusTutorSession} from './sidechat-tutor.ts'
 import type {LearningApi, LearningViewInject, NotesActions, NotesCardInject, PresentToolViewInject, ReviewDueCardInject} from './contract.ts'
 import {LearningView} from './LearningView.tsx'
 import {ArtifactPresentationCard} from './ArtifactPresentationCard.tsx'
@@ -476,35 +477,13 @@ export function apply(ctx: ClientContext): void {
                 inject: (sessionId: SessionId): PresentToolViewInject => ({
                     resolveDescriptor: (cwd, callId) => resolveDescriptor(cwd, callId),
                     abortRun: async descriptor => abortRun(descriptor.workspaceId, descriptor.kind === 'lesson' ? 'lessons' : descriptor.kind === 'review' ? 'reviews' : 'quizzes', descriptor.artifactId, descriptor.runId),
-                    // 课件里冒出的问题：在侧边栏开一条 side chat 线程。
-                    // 借 better-sidebar 现成的 side chat：它按主会话切出子会话并继承上下文
-                    // （继承由宿主侧完成：子会话的种子就是父会话的完整事件日志），且就开在侧边，
-                    // 左边课件右边聊天，两边互不遮挡。
+                    // 课件里冒出的问题：在右侧栏开官方侧边答疑会话（@deepseek-ai/dsh-client-ui-sidechat）。
+                    // 走官方 remote.sidechat.fork + markTutorSession（写 tutoredFrom 只读归属）+ sidebarRight.openResourceIn，
+                    // 不再调用 better-sidebar < 0.34 的 sidebar/api/sidechat.start 或 openTab({type: 'sidechat'})。
+                    // 组件内通过 ref 持有最新的 onOpenTutor，避免引用变化时反复解绑/重绑 message 监听。
                     notes: {notes: makeNotes()},
                     hooks: {notes: notesSource, learning: learningSource},
-                    onOpenTutor: async () => {
-                        const sidebar = ctx.get('betterSidebar')
-                        if (sidebar === undefined) throw new Error('DVS：没有装 dsh-better-sidebar，开不出侧边答疑')
-
-                        const remembered = lastSideChatThread(String(sessionId))
-                        const childId = remembered.childId ?? (await startSideChat(String(sessionId))).childId
-                        if (childId.length === 0) throw new Error('DVS：better-sidebar 没有给出答疑线程')
-
-                        // 给它打 tutor 标记：记录「这个线程属于哪个学习会话」的谱系。
-                        // 打标记失败不阻断：side chat 线程靠它自己写的 subagent/descriptor
-                        // （provider 为 sidechat）就能被 DVS 认成答疑角色，标记只是补一份谱系
-                        await markTutorSession(childId, String(sessionId)).catch((error: unknown) => {
-                            console.warn('[DVS] 给侧边答疑线程打归属标记失败（不影响使用）：', error)
-                        })
-
-                        // 记住「主会话 → 线程」：side chat 页面挂载时读这份记忆来挂回线程。
-                        // 它内部那套 park/consume 是模块私有的，只能走同一条数据路。
-                        rememberSideChatThread(String(sessionId), childId)
-
-                        // target: 'side' 让它落在右侧栏的新分栏里，而不是替换当前视图
-                        const cwd = getCwdOrNullBySessionId(sessionId)
-                        sidebar.openTab({type: 'sidechat', meta: {threadId: childId}, target: 'side'}, {sessionId: String(sessionId), ...(cwd === null ? {} : {cwd})})
-                    },
+                    onOpenTutor: (quoteText?: string) => openOrFocusTutorSession(ctx, String(sessionId), quoteText).then(() => undefined),
                 }),
             }, InBandPresentArtifactView)
         } catch (error: unknown) {

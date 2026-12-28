@@ -250,7 +250,7 @@ export function installLearningRoutes(ctx: Context, learning: LearningService): 
             const rootId = url.searchParams.get('sessionId') ?? ''
             if (rootId.length === 0) return sendJson(res, 400, {error: '必须提供 sessionId'})
             try {
-                const existing = learning.findTutorSession(rootId)
+                const existing = await learning.findTutorSession(rootId)
                 return sendJson(res, 200, {sessionId: existing})
             } catch (error: unknown) {
                 return sendJson(res, 500, {error: error instanceof Error ? error.message : String(error)})

@@ -1,0 +1,92 @@
+/* 课件学习时的笔记悬浮窗样式：仅使用宿主 Token，不写具体颜色值 */
+
+.window {
+  position: fixed;
+  z-index: 9400;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--dsw-alias-border-l2-darkmode-thin, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-panel, 12px);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-prominent);
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+}
+
+/* 作者样式的 display:flex 会盖过 UA 的 [hidden]{display:none}，必须显式声明 */
+.window[hidden] {
+  display: none;
+}
+
+.window,
+.window * {
+  box-sizing: border-box;
+}
+
+/* 标题栏兼拖动区；右侧留给「收起笔记」按钮 */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 8px 8px 8px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.closeButton {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.closeButton:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 作用范围仅限笔记列表主体：NotesPanel 内部再 portal 出去的编辑/查看浮窗不受这里的内边距影响 */
+.body > [data-notes-body] {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px 10px;
+}
+
+/* 右下角拉伸把手，与笔记编辑浮窗一致 */
+.resizeGrip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(135deg, transparent 0 50%, var(--dsw-alias-border-l2-darkmode-thin, var(--dsw-alias-border-l2)) 50% 58%, transparent 58% 70%, var(--dsw-alias-border-l2-darkmode-thin, var(--dsw-alias-border-l2)) 70% 78%, transparent 78%);
+}

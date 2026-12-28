@@ -61,23 +61,23 @@ dsh plugin --profile web add dsh-vibe-study
 dsh web
 ```
 
-要求 DeepSeek Harness `>=0.3.0-rc.1 <0.4.0`、Node `>=24.9.0`。
+要求 DeepSeek Harness `>=0.3.0-rc.1 <0.4.0` 或 `>=0.4.0-rc.1 <0.5.0`（`engines.dsh` 写作 `>=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0`，同时兼容 0.3.x 与 0.4.x 正式版及后续预发布版）、Node `>=24.9.0`。0.4.x 宿主可搭配 `dsh-better-sidebar@0.37.0` 或更高版本，也可不装。
 
 从 git 直接装也可以，但 `lib/` 不进仓库，必须先 `pnpm install && pnpm build` 才有产物；`prepare` 脚本会在安装时自动补这一步。
 
-### 强烈建议同时安装 dsh-better-sidebar
+### 侧边答疑：使用官方侧边对话插件（`dsh-better-sidebar` 为可选）
+
+可以在 DSH 的「设置 → 插件」中安装并启用官方「侧边对话」（`@deepseek-ai/dsh-client-ui-sidechat`），也可以用命令行（注意版本与宿主一致，`<profile>` 按你的档案填写，Web 为 `web`、桌面版为 `desktop`）：
 
 ```sh
-dsh plugin --profile web add dsh-better-sidebar
+dsh plugin --profile <profile> add @deepseek-ai/dsh-client-ui-sidechat@<DSH版本>
 ```
 
-**本插件有三处功能依赖它，但它在 `package.json` 里既不是依赖也不是 peer 依赖**——它是另一个独立插件，装不装由你决定。不装的话插件照常能用，只是下面这些会失效或降级：
+**课件里的「有问题」（侧边答疑）和右键「引用到右侧追问」直接走官方侧边对话链路**：创建分叉用 `remote.sidechat.fork`，打开页签用宿主右侧栏 `sidebarRight.openResourceIn`（`dsh-resource://sidechat/session/<id>`），**不依赖 `dsh-better-sidebar` 的 `sidebar/api/sidechat.start` 路由或 `sidechat` 中心页签**：
 
-| 功能            | 没有 better-sidebar 时                  |
-| ------------- | ------------------------------------ |
-| 右侧答疑侧边栏       | 完全不可用。课件里遇到不懂的地方只能回主会话问，而主会话正被作答流程占着 |
-| 课件右键「引用到右侧追问」 | 不可用。右键菜单里这一项会失败并提示，不会静默丢内容           |
-| 答疑子会话识别       | 它的 side chat 线程会被误判成「创作子代理」，拿到的工具集不对 |
+- **版本匹配**：`@deepseek-ai/dsh-client-ui-sidechat` 的版本要与宿主一致（例如 DSH `0.3.0-rc.5` 对应 `@deepseek-ai/dsh-client-ui-sidechat@0.3.0-rc.5`）。
+- **`dsh-better-sidebar` 完全可选**：装不装都能用侧边答疑，兼容 `dsh-better-sidebar >= 0.34`（其 `sidechat` 页签已是侧边对话中心页），DVS 不会再调它的旧 HTTP 路由或 `openTab({type: 'sidechat'})`。
+- **答疑身份由 `tutoredFrom` 投影保证**：官方分叉出的会话 `origin` 为 `'side'`，DVS 在创建后会写入 `plugin:dsh-vibe-study/tutor` 归属事件，将其识别为只读答疑角色（只有 `get_outline`、`get_run_outcome`、`filter_notes`、`get_note` 四个只读工具）；同时会话投影会跳过 `session/end-seed` 之前继承来的父会话身份事件，不会把答疑子会话误判成第二个根学习会话。
 
 ## 怎么用
 
@@ -196,8 +196,8 @@ dsh plugin --profile web add dsh-better-sidebar
 - **复习到期是被动提醒**：每轮快照注入 + 界面显示，没有后台定时推送
 - **跨进程不保留「已读修订」**：同一大纲被多个会话同时编辑时，进程内靠修订号做冲突检测，重启后基线会重置
 - **桌面版不支持在外部浏览器打开 Run 页**，请在会话内的 In-band 视图里作答
-- **与 better-sidebar 的耦合是约定式的**。建线程的 HTTP 路径、识别线程的 `provider` 值、记忆线程的 localStorage 键、写引用的输入框类名，四处都不是公开 API。上游一改，对应功能会失败并提示，但本插件不会自动适配。详见「安装」一节
-- **上游全是预发布包**（`0.3.0-rc.2`），上游一旦改 API 就会连带出问题
+- **侧边答疑依赖官方 sidechat 插件，且版本需与宿主匹配**。侧边答疑使用官方 `remote.sidechat`（DSH 0.4 服务键为 `remote:sidechat`，DVS 两个键名都支持）与 `dsh-resource://sidechat/session/` 资源协议，但要求 `@deepseek-ai/dsh-client-ui-sidechat` 已安装并启用、版本与宿主一致（DSH 0.3 对应 `0.3.0-rc.x` 版本，DSH 0.4 对应 `0.4.0-rc.x` 版本）；未安装时点击「有问题」会明确提示安装官方侧边对话插件。若该会话还没有开始过任何回合，`remote.sidechat.fork` 会返回 `session/fork-unavailable`，DVS 会提示先发送一条消息再开答疑
+- **上游仍是预发布包**：仓库本地开发与 CI 以 `0.3.0-rc.2` 类型基线编译，源码同时适配了 DSH `0.4.0-rc.1` 的运行时差异（`MessageSourceMap` 声明在 `@deepseek-ai/dsh-llm/types`、`workspace.path` 缺失时走 `workspaceRegistry.environments.mainDirectory`、`remote:sidechat` 冒号服务键优先），并已对 `0.4.0-rc.1` 类型包单独做过类型检查与构建验证。后续 0.4 正式版或 0.5 若再改 API 仍需跟进
 
 ## 开发
 

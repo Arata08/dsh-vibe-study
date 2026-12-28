@@ -99,11 +99,11 @@ export function parseLearningTutor(event: SessionEvent): string | undefined {
     return parsed.success ? parsed.data.rootSessionId : undefined
 }
 
-// ---better-sidebar 的 side chat 线程---
+// ---旧版 better-sidebar 的 side chat 线程（兼容保留）---
 
-// side chat 的线程由 better-sidebar 自己建，它在创建时写一条 subagent/descriptor，
-// 其中 provider 为 'sidechat'。这是识别它的可靠特征：不必依赖那次标记动作是否成功。
-// 该事件类型来自 dsh-subagent，本仓库没有这个依赖，故按未知事件读取
+// 旧版 better-sidebar 自建 subagent 线程时会写一条 subagent/descriptor（provider 为 'sidechat'），
+// 留作存量旧会话的只读识别。新版官方 @deepseek-ai/dsh-client-ui-sidechat 的侧边会话是 origin: 'side'
+// 的普通会话，不写该事件，统一由 markTutorSession 写入的 tutoredFrom 识别。
 export function isSidechatThread(session: Session): boolean {
     for (const event of session.snapshotEvents() as readonly {type?: unknown; data?: unknown}[]) {
         if (event.type !== 'subagent/descriptor') continue

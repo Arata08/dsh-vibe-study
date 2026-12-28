@@ -8,8 +8,10 @@ import {DVS_SERVER_ROUTE_PREFIX} from '../shared/constants.ts'
 // 写请求统一带上自定义头，跨站页面无法不经预检伪造
 const JSON_HEADERS = {'Content-Type': 'application/json', 'X-DVS': '1'}
 
-// better-sidebar 记「主会话 → 侧边答疑线程」的 localStorage 键
-const SIDE_CHAT_THREAD_KEY = 'dsh-sidebar:v1:sidechat-thread'
+// DVS 自有的「主会话 → 侧边答疑会话」localStorage 键。
+// 旧版读的是 better-sidebar 的 `dsh-sidebar:v1:sidechat-thread`，0.34 起 better-sidebar 已不再维护它，
+// 且旧值可能指向已归档或非官方侧边会话的 id，因此改用自有 key，不再读写 better-sidebar 的键
+const SIDE_CHAT_THREAD_KEY = 'dvs:sidechat-thread:v1'
 
 // 执行 JSON GET/POST 请求，非 2xx 时抛出错误
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -100,23 +102,7 @@ export function markTutorSession(sessionId: string, rootSessionId: string): Prom
   return requestJson<unknown>(`${DVS_SERVER_ROUTE_PREFIX}/api/tutor/mark`, {method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({sessionId, rootSessionId})}).then(() => undefined)
 }
 
-// 向 better-sidebar 申请一条侧边答疑线程：它按主会话切出子会话并继承上下文（由宿主侧完成）
-// 它用的是信封格式 {ok, value, error}，真正的 childId 在 value 里，故不能用本文件的 requestJson
-// 路径写成相对的：better-sidebar 那边是按页面 base 解析的（反代子目录下才不会跑到前缀外面去）
-export async function startSideChat(sessionId: string): Promise<{readonly childId: string}> {
-  const response = await fetch('sidebar/api/sidechat.start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId, question: ''})})
-  const parsed = await response.json().catch(() => null) as {ok?: boolean; value?: {childId?: unknown}; error?: {message?: string}} | null
-
-  if (!response.ok || parsed === null || parsed.ok !== true) throw new Error(`DVS：开侧边答疑失败：${parsed?.error?.message ?? `HTTP ${response.status}`}`)
-
-  const childId = parsed.value?.childId
-  if (typeof childId !== 'string' || childId.length === 0) throw new Error('DVS：better-sidebar 没有给出答疑线程')
-
-  return {childId}
-}
-
-// 读某个主会话记住的侧边答疑线程：better-sidebar 把它记在 localStorage 里，键名固定
-// 没有则返回 null
+// 读某个主会话记住的侧边答疑会话 id（存在 DVS 自有 localStorage 键下），没有则返回 null
 export function lastSideChatThread(sessionId: string): {readonly childId: string | null} {
   try {
     const raw = window.localStorage.getItem(SIDE_CHAT_THREAD_KEY)
@@ -130,8 +116,7 @@ export function lastSideChatThread(sessionId: string): {readonly childId: string
   }
 }
 
-// 记住某个主会话的侧边答疑线程：better-sidebar 的 side chat 页面挂载时会读这份记忆，
-// 把自己挂回这个线程（它内部那套 park/consume 是模块私有的，只能走同一条数据路）
+// 记住某个主会话的侧边答疑会话 id：下次点「有问题」优先复用，避免每次点击都切出新分叉
 export function rememberSideChatThread(sessionId: string, childId: string): void {
   try {
     const raw = window.localStorage.getItem(SIDE_CHAT_THREAD_KEY)
@@ -139,7 +124,21 @@ export function rememberSideChatThread(sessionId: string, childId: string): void
     map[sessionId] = childId
     window.localStorage.setItem(SIDE_CHAT_THREAD_KEY, JSON.stringify(map))
   } catch {
-    // 记忆写不进去也不致命：side chat 会退回到「最近有内容的那个线程」
+    // 记忆写不进去也不致命：后端 findTutorSession 仍会兜底找该主会话已有的答疑子会话
+  }
+}
+
+// 清掉某个主会话失效的本地缓存（例如缓存的答疑会话已被删除或归档且无法恢复时）
+export function forgetSideChatThread(sessionId: string, expectedChildId?: string): void {
+  try {
+    const raw = window.localStorage.getItem(SIDE_CHAT_THREAD_KEY)
+    if (raw === null) return
+    const map = JSON.parse(raw) as Record<string, unknown>
+    if (expectedChildId !== undefined && map[sessionId] !== expectedChildId) return
+    delete map[sessionId]
+    window.localStorage.setItem(SIDE_CHAT_THREAD_KEY, JSON.stringify(map))
+  } catch {
+    // 忽略本地存储不可用
   }
 }
 

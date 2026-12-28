@@ -1,6 +1,7 @@
 // 笔记面板本体：会话头部的笔记卡与课件全屏里的笔记窗共用这一份界面，数据与写操作由外层给
 
 import {useState} from 'react'
+import {createPortal} from 'react-dom'
 import clsx from 'clsx'
 import {Button, MarkdownText, Modal} from '@deepseek-ai/dsh-client-ui-primitives'
 import type {NotesCardProps} from './contract.ts'
@@ -67,9 +68,10 @@ interface ConfirmDialog {
 // outlineId 为 null 表示不过滤（会话头部的卡片看全部笔记）；给字符串则列归属这份纲目的笔记，外加不属于任何纲目的全局笔记
 // 归属是「这篇笔记写在哪份纲目旁边」，与笔记夹无关：同一夹里可以既有这份纲目的笔记，也有全局笔记
 // outlines 是「归属」下拉的候选项，与过滤用的 outlineId 无关：过滤看的是这一栏属于哪份纲目，归属看的是这篇笔记写给谁
-export type NotesPanelProps = Pick<NotesCardProps, 'card' | 't'> & {readonly domain: NotesDomain, readonly outlineId?: string | null, readonly outlines?: readonly Outline[]}
+// listVisible=false 时只隐藏笔记列表（仍保持本组件挂载），已打开的编辑/查看浮窗不受影响
+export type NotesPanelProps = Pick<NotesCardProps, 'card' | 't'> & {readonly domain: NotesDomain, readonly outlineId?: string | null, readonly outlines?: readonly Outline[], readonly listVisible?: boolean}
 
-export function NotesPanel({domain, card, t, outlineId = null, outlines = []}: NotesPanelProps) {
+export function NotesPanel({domain, card, t, outlineId = null, outlines = [], listVisible = true}: NotesPanelProps) {
   const notes = domain.notes
   const [editor, setEditor] = useState<EditorDraft | null>(null)
   const [busy, setBusy] = useState(false)
@@ -205,6 +207,9 @@ export function NotesPanel({domain, card, t, outlineId = null, outlines = []}: N
 
   return (
       <>
+        {/* 收起/隐藏列表面板时只不渲染列表，不卸载 NotesPanel 本身：
+            编辑与查看浮窗的草稿、位置状态都保存在本组件里，收起列表后它们仍要留在屏幕上继续编辑 */}
+        {listVisible && (
         <div className={css.body} data-notes-body>
           {domain.phase === 'error' ? <div className={css.empty}>{t('state.error')}</div> : notes === null ? <div className={css.empty}>{t('state.loading')}</div> : (
               <>
@@ -234,8 +239,9 @@ export function NotesPanel({domain, card, t, outlineId = null, outlines = []}: N
               </>
           )}
         </div>
+        )}
 
-        {editor !== null && (
+        {editor !== null && createPortal(
               <div className={css.floating} style={box.maximized ? undefined : {left: box.x, top: box.y, width: box.width, height: box.height}} data-maximized={box.maximized || undefined} role="dialog" aria-label={editor.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')}>
                   <div className={css.floatingBar} onPointerDown={startDrag}>
                       <span className={css.floatingTitle}>{editor.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')}</span>
@@ -292,10 +298,11 @@ export function NotesPanel({domain, card, t, outlineId = null, outlines = []}: N
                   </div>
 
                   <div className={css.resizeGrip} onPointerDown={startResize} title={t('notes.resize')}/>
-              </div>
+              </div>,
+              document.body
         )}
 
-        {viewer !== null && (
+        {viewer !== null && createPortal(
               <div className={css.floating} data-reading="true" style={box.maximized ? undefined : {left: box.x, top: box.y, width: box.width, height: box.height}} data-maximized={box.maximized || undefined} role="dialog" aria-label={viewer.title}>
                   <div className={css.floatingBar} onPointerDown={startDrag}>
                       <span className={css.floatingTitle}>{viewer.title}</span>
@@ -316,7 +323,8 @@ export function NotesPanel({domain, card, t, outlineId = null, outlines = []}: N
                   </div>
 
                   <div className={css.resizeGrip} onPointerDown={startResize} title={t('notes.resize')}/>
-              </div>
+              </div>,
+              document.body
         )}
 
         <Modal className={css.dialogNarrow} open={folderDialog !== null} onClose={() => { setFolderDialog(null) }} closeLabel={t('notes.cancel')} title={folderDialog?.mode === 'rename' ? t('card.notes.rename') : t('card.notes.addFolder')} footer={<><Button variant="outline" onClick={() => { setFolderDialog(null) }}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { void commitFolderDialog() }}>{t('notes.save')}</Button></>}>

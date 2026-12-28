@@ -21,7 +21,8 @@ export function NotesCard({useNotes, useLearning, card, t}: NotesCardProps) {
           <IconChevronDownOutlineMedium className={clsx(css.chevron, expanded && css.chevronOpen)} />
         </button>
 
-        {expanded && <NotesPanel domain={notesDomain} card={card} outlines={outlines} t={t}/>}
+        {/* NotesPanel 始终挂载：折叠卡片只隐藏笔记列表，正在编辑/查看的浮窗不跟着消失，草稿也不会丢 */}
+        <NotesPanel domain={notesDomain} card={card} outlines={outlines} t={t} listVisible={expanded}/>
       </div>
   )
 }
