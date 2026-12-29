@@ -92,6 +92,7 @@ export type VibeLearningKey =
   | 'notes.edit'
   | 'notes.view'
   | 'notes.maximize'
+  | 'notes.bodyOnly'
   | 'notes.restore'
   | 'notes.resize'
   | 'notes.emptyContent'
@@ -211,6 +212,7 @@ export const zh: Record<VibeLearningKey, string> = {
   'notes.edit': '编辑',
   'notes.view': '查看',
   'notes.maximize': '全屏',
+  'notes.bodyOnly': '仅编辑正文',
   'notes.restore': '还原',
   'notes.resize': '拖动调整窗口大小',
   'notes.emptyContent': '这篇笔记还没有正文',
@@ -326,6 +328,7 @@ export const en: Record<VibeLearningKey, string> = {
   'notes.edit': 'Edit',
   'notes.view': 'View',
   'notes.maximize': 'Maximize',
+  'notes.bodyOnly': 'Body only',
   'notes.restore': 'Restore',
   'notes.resize': 'Drag to resize',
   'notes.emptyContent': 'This note has no body yet',

@@ -1,10 +1,9 @@
-// 课件提醒：有课件正在等待作答时，在会话头部亮一张卡，点一下直接跳到那张课件
+// 课件提醒：有课件正在等待作答时，在会话头部亮一张卡，点一下跳到目标会话的对话视图并展开那张课件
 
 import {useCallback, useEffect, useRef, useState} from 'react'
 import clsx from 'clsx'
 import {IconChevronRightOutlineMedium, IconPlayOutlineMedium} from '@deepseek-ai/dsh-client-ui-primitives'
 import type {ArtifactPresentationCardProps} from './contract.ts'
-import {PRESENT_FOCUS_EVENT} from '../shared/constants.ts'
 import type {} from '../shared/projection.ts'
 import css from './ArtifactPresentationCard.module.css'
 
@@ -20,30 +19,13 @@ interface PendingPresentation {
     readonly modifiedAt: string
 }
 
-// 会话内呈现的卡片靠这个属性被找到；宿主给每个 Tool Call 的根节点都打了它
-const ANCHOR_ATTR = 'data-chat-anchor-key'
-
-function requestFocus(callId: string): void {
-    window.dispatchEvent(new CustomEvent(PRESENT_FOCUS_EVENT, {detail: {callId}}))
-}
-
-// 把这张课件滚进视野：它可能还没渲染出来，故等几帧再找
-function revealCall(callId: string, attempt = 0): void {
-    const node = document.querySelector(`[${ANCHOR_ATTR}="call:${CSS.escape(callId)}"]`)
-    if (node instanceof HTMLElement) {
-        node.scrollIntoView({block: 'center', behavior: 'smooth'})
-        return
-    }
-    if (attempt < 12) setTimeout(() => revealCall(callId, attempt + 1), 120)
-}
-
 function subtitleOf(kind: 'lesson' | 'review' | 'quiz'): string {
     if (kind === 'lesson') return '课件等待作答'
     if (kind === 'review') return '复习等待作答'
     return '小测等待作答'
 }
 
-export function ArtifactPresentationCard({useLearning, useProjection, t}: ArtifactPresentationCardProps) {
+export function ArtifactPresentationCard({useLearning, useProjection, openPresentation, t}: ArtifactPresentationCardProps) {
     const learning = useLearning(source => source.learning)
     const projection = useProjection('dvsLearning')
     const [expanded, setExpanded] = useState(false)
@@ -74,10 +56,9 @@ export function ArtifactPresentationCard({useLearning, useProjection, t}: Artifa
 
     useEffect(() => () => { if (flashTimer.current !== undefined) clearTimeout(flashTimer.current) }, [])
 
-    // 点一下：先请那张卡片自己全屏，再把它滚进视野，最后闪一下
+    // 点一下：切到目标会话的对话视图并请那张卡片展开全屏，最后闪一下
     const open = (row: PendingPresentation): void => {
-        requestFocus(row.callId)
-        revealCall(row.callId)
+        openPresentation(row.sessionId, row.callId)
         setFlashed(row.callId)
         if (flashTimer.current !== undefined) clearTimeout(flashTimer.current)
         flashTimer.current = setTimeout(() => setFlashed(null), 1600)

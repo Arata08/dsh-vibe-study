@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client' // 仅用�
 import type {ConversationStore} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {abortRun, buildNotesActions, createDirectRun, deleteLearningEntity, fetchLearningData, fetchLearningWorkspace, fetchNotes, inbandPresentExisting, openDataChangeStream, openInteractionStream, respondToInteraction, resolveDescriptor, runUrl, startDueReview} from './api.ts'
 import {openOrFocusTutorSession} from './sidechat-tutor.ts'
-import type {LearningApi, LearningViewInject, NotesActions, NotesCardInject, PresentToolViewInject, ReviewDueCardInject} from './contract.ts'
+import type {ArtifactPresentationCardInject, LearningApi, LearningViewInject, NotesActions, NotesCardInject, PresentToolViewInject, ReviewDueCardInject} from './contract.ts'
 import {LearningView} from './LearningView.tsx'
 import {ArtifactPresentationCard} from './ArtifactPresentationCard.tsx'
 import {en, NS, zh} from './locales.ts'
@@ -24,7 +24,7 @@ import {InteractionDialog} from './InteractionDialog.tsx'
 import {createDvsViewStore, idleLearningDomain, idleNotesDomain, idleWorkspaceDomain} from './stores.ts'
 import type {ArtifactCategory} from '../shared/artifacts.ts'
 import type {DataChangeDto, InbandPresentResult} from '../shared/api.ts'
-import {CORDIS_EFFECT_DATA_CHANGE_SUBSCRIBER, CORDIS_EFFECT_DICTIONARIES, CORDIS_EFFECT_LEARNING_DATA_CONTROLLER, CORDIS_EFFECT_LEARNING_VIEW_TAB, CORDIS_EFFECT_LIFECYCLE_CONTROLLER, CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL, CORDIS_SLOT_INPUT_DOCK, CORDIS_SLOT_TOOL_CALL_TOOLVIEW, DVS_INTERACTION_DIALOG_ID, LEARNING_NOTES_CARD_ID, LEARNING_OUTLINE_CARD_ID, LEARNING_PRESENT_CARD_ID, LEARNING_REVIEW_DUE_CARD_ID, LEARNING_VIEW_ID} from '../shared/constants.ts'
+import {CORDIS_EFFECT_DATA_CHANGE_SUBSCRIBER, CORDIS_EFFECT_DICTIONARIES, CORDIS_EFFECT_LEARNING_DATA_CONTROLLER, CORDIS_EFFECT_LEARNING_VIEW_TAB, CORDIS_EFFECT_LIFECYCLE_CONTROLLER, CORDIS_SLOT_CONVERSATION_VIEW, CORDIS_SLOT_FOR_MY_EX_PANEL, CORDIS_SLOT_INPUT_DOCK, CORDIS_SLOT_TOOL_CALL_TOOLVIEW, DVS_INTERACTION_DIALOG_ID, LEARNING_NOTES_CARD_ID, LEARNING_OUTLINE_CARD_ID, LEARNING_PRESENT_CARD_ID, LEARNING_REVIEW_DUE_CARD_ID, LEARNING_VIEW_ID, PRESENT_FOCUS_EVENT} from '../shared/constants.ts'
 import {samePath} from '../shared/path.ts'
 import type {LearningSourceState, NotesSourceState, WorkspaceSourceState} from './state.ts'
 
@@ -434,11 +434,51 @@ export function apply(ctx: ClientContext): void {
     }, OutlineCard))
 
     // 有课件在等作答时，在会话头部亮一张提醒卡：点一下就跳到那张课件并全屏
+    // 通知目标会话的课件卡片展开并全屏；卡片可能还没渲染进时间线，故找到锚点后再发事件
+    const focusPresentation = (callId: string, attempt = 0): void => {
+        const node = document.querySelector(`[data-chat-anchor-key="call:${CSS.escape(callId)}"]`)
+        if (node instanceof HTMLElement) {
+            window.dispatchEvent(new CustomEvent(PRESENT_FOCUS_EVENT, {detail: {callId}}))
+            node.scrollIntoView({block: 'center', behavior: 'smooth'})
+            return
+        }
+        if (attempt < 50) window.setTimeout(() => focusPresentation(callId, attempt + 1), 120)
+    }
+
+    // 提醒卡可能挂在别的会话或当前会话的学习视图里：先切会话，再等目标会话的 store 挂上后切回对话视图。
+    // 目标会话的 conversation.session store 挂载前拿不到它的 setView 写入口，故轮询写入口而不是只调一次。
+    const openPresentation = (targetSessionId: string, callId: string): void => {
+        const target = targetSessionId as SessionId
+        if (getCurrentSessionIdOrNull() !== target) {
+            try {
+                ctx.uiWorkspace.openSession(target)
+            } catch (error: unknown) {
+                console.warn('[DVS] 切换到目标会话失败：', error)
+                return
+            }
+        }
+
+        let waitCount = 0
+        const ensureChatView = (): void => {
+            const hasWriter = conversationViewWriters.has(String(target))
+            if (!hasWriter && waitCount < 40) {
+                waitCount += 1
+                window.setTimeout(ensureChatView, 40)
+                return
+            }
+
+            switchToChat(target)
+            // 等对话视图挂载后再定位那次呈现；找不到锚点会在 focusPresentation 内部继续等
+            window.setTimeout(() => focusPresentation(callId), 60)
+        }
+        ensureChatView()
+    }
+
     ctx.slots.inject(CORDIS_SLOT_FOR_MY_EX_PANEL, () => ctx.slots.register({
         name: CORDIS_SLOT_FOR_MY_EX_PANEL, id: LEARNING_PRESENT_CARD_ID, order: 25, locale: NS, store,
-        inject: (sessionId: SessionId): { hooks: { learning: SnapshotStore<LearningSourceState> } } => {
+        inject: (sessionId: SessionId): ArtifactPresentationCardInject => {
             if (mainSelection === null) queueMicrotask(() => reportSession(sessionId))
-            return {hooks: {learning: learningSource}}
+            return {openPresentation, hooks: {learning: learningSource}}
         },
     }, ArtifactPresentationCard))
 

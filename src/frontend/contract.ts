@@ -91,8 +91,14 @@ export interface OutlineCardInject {}
 // 纲目浮动卡片完整 props
 export type OutlineCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvsViewStore> & InjectFace<{readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
 
+// 课件提醒卡注入接口：除了学习域快照，还要一份能跳回目标会话/对话视图的导航回调
+export interface ArtifactPresentationCardInject {
+  readonly openPresentation: (targetSessionId: string, callId: string) => void // 切到目标会话的对话视图并定位那次呈现
+  readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}
+}
+
 // 课件提醒卡片完整 props：与纲目卡同区、同样只读学习域快照
-export type ArtifactPresentationCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvsViewStore> & InjectFace<{readonly hooks: {readonly learning: HostObservable<LearningSourceSnapshot>}}> & PropsLocale<NS>
+export type ArtifactPresentationCardProps = PropsRuntime<typeof CORDIS_SLOT_FOR_MY_EX_PANEL> & PropsStore<DvsViewStore> & InjectFace<ArtifactPresentationCardInject> & PropsLocale<NS>
 
 // 到期复习提醒卡：与课件提醒卡同区，同样只读学习域快照，另需一份能投递复习的 API
 export interface ReviewDueCardInject {

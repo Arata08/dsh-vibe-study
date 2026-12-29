@@ -198,6 +198,13 @@
   overflow: hidden;
 }
 
+/* 浮窗经 portal 挂在 body 下，不在 .card 的 border-box 作用域里；
+   不补这条，输入框/正文框的 100% 宽再加内边距与边框会向右溢出，底部出现横向滚动条 */
+.floating,
+.floating * {
+  box-sizing: border-box;
+}
+
 /* 全屏时铺满视口，但上沿要让开窗口自己的标题栏（桌面版 40px 的拖拽区），
    否则标题栏会被窗口的最小化/最大化/关闭按钮压住。
    行内样式（left/top/width/height）优先级高于类选择器，全屏时组件已把行内样式撤掉；
@@ -252,6 +259,11 @@
 }
 
 .floatingButton:hover {
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+}
+
+.floatingButton[aria-pressed='true'] {
   background: var(--dsw-specific-input-major);
   color: var(--dsw-alias-label-primary);
 }
@@ -333,6 +345,7 @@
   flex: 1 1 auto;
   min-height: 0;
   padding: 12px 16px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -375,6 +388,7 @@
 }
 
 .input {
+  box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--dsw-alias-border-l2-darkmode-thin);

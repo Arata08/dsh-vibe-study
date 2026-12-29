@@ -169,12 +169,15 @@
    这一块现在由 portal 挂到 body 上渲染：聊天流里有 transform，会把 position:fixed
    退化成相对祖先定位，整块缩在卡片那么大的框里。
    right 由脚本按宿主的对话列右沿覆盖：课件只占对话列那一片，右侧栏自然在旁边。
-   z-index 取 20：必须低于宿主面板（better-sidebar 的侧边栏用 25/40），
-   否则课件会盖住侧边栏；20 仍高于普通对话内容（宿主聊天区最高 10），课件不会插到面板缝里。 */
+   z-index 取 10：必须低于宿主的右侧栏拖动条（AppFrame 的 .handle 是 11），
+   否则拖动条被课件盖住、收不到指针事件，课件和问答栏之间就没法拖动调宽。
+   同时要高于聊天内容（宿主聊天区最高是 composer seat 的 9），
+   且与普通右侧栏面板同在 10（两者只在边界相邻，不重叠；全屏右栏是 40）。
+   better-sidebar 的工作台层是 25/40，也在这层之上。 */
 .root[data-fullscreen] {
   position: fixed;
   inset: var(--dsh-windows-titlebar-height, 40px) 0 0 0;
-  z-index: 20;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   gap: 0;

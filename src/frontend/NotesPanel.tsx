@@ -80,6 +80,7 @@ export function NotesPanel({domain, card, t, outlineId = null, outlines = [], li
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialog | null>(null)
   const [viewer, setViewer] = useState<Note | null>(null)
   const [box, setBox] = useState<WindowBox>(() => defaultWindow(false, null))
+  const [bodyOnly, setBodyOnly] = useState(false)
 
   // 拖动与拉伸共用一条指针链路：按下时记住起点，移动时按方向算新位置
   // 拖动只在按住标题栏空白处时才启动；按在按钮上不拖，否则按钮的点击会被指针捕获吞掉
@@ -246,48 +247,57 @@ export function NotesPanel({domain, card, t, outlineId = null, outlines = [], li
                   <div className={css.floatingBar} onPointerDown={startDrag}>
                       <span className={css.floatingTitle}>{editor.noteId === null ? t('notes.editor.title.new') : t('notes.editor.title.edit')}</span>
                       <span className={css.floatingActions}>
+                          <button type="button" className={css.floatingButton} aria-pressed={bodyOnly} onClick={() => { setBodyOnly(value => !value) }}>{t('notes.bodyOnly')}</button>
                           <button type="button" className={css.floatingButton} onClick={() => { setBox(current => ({...current, maximized: !current.maximized})) }}>{box.maximized ? t('notes.restore') : t('notes.maximize')}</button>
                           <button type="button" className={css.floatingButton} onClick={() => { setEditor(null) }}>{t('notes.cancel')}</button>
                       </span>
                   </div>
 
                   <div className={clsx(css.editor, css.editorFill)}>
-                    <label className={css.field}>
-                      <span className={css.fieldLabel}>{t('notes.folderName')}</span>
-                      <select className={css.input} value={editor.folderId} onChange={event => { setEditor({...editor, folderId: event.target.value}) }}>
-                        {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
-                      </select>
-                    </label>
+                    {!bodyOnly && (
+                      <>
+                        <label className={css.field}>
+                          <span className={css.fieldLabel}>{t('notes.folderName')}</span>
+                          <select className={css.input} value={editor.folderId} onChange={event => { setEditor({...editor, folderId: event.target.value}) }}>
+                            {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                          </select>
+                        </label>
 
-                    <label className={css.field}>
-                      <span className={css.fieldLabel}>{t('notes.note.outline')}</span>
-                      <select className={css.input} value={editor.outlineId ?? ''} onChange={event => { setEditor({...editor, outlineId: event.target.value === '' ? null : event.target.value}) }}>
-                        <option value="">{t('notes.note.outline.none')}</option>
-                        {outlines.map(outline => <option key={outline.id} value={outline.id}>{outline.title}</option>)}
-                      </select>
-                    </label>
+                        <label className={css.field}>
+                          <span className={css.fieldLabel}>{t('notes.note.outline')}</span>
+                          <select className={css.input} value={editor.outlineId ?? ''} onChange={event => { setEditor({...editor, outlineId: event.target.value === '' ? null : event.target.value}) }}>
+                            <option value="">{t('notes.note.outline.none')}</option>
+                            {outlines.map(outline => <option key={outline.id} value={outline.id}>{outline.title}</option>)}
+                          </select>
+                        </label>
 
-                    <label className={css.field}>
-                      <span className={css.fieldLabel}>{t('notes.note.title')}</span>
-                      <input className={css.input} value={editor.title} placeholder={t('notes.note.title.placeholder')} onChange={event => { setEditor({...editor, title: event.target.value}) }} />
-                    </label>
+                        <label className={css.field}>
+                          <span className={css.fieldLabel}>{t('notes.note.title')}</span>
+                          <input className={css.input} value={editor.title} placeholder={t('notes.note.title.placeholder')} onChange={event => { setEditor({...editor, title: event.target.value}) }} />
+                        </label>
+                      </>
+                    )}
 
                     <label className={clsx(css.field, css.fieldGrow)}>
                       <span className={css.fieldLabel}>{t('notes.note.markdown')}</span>
                       <textarea className={clsx(css.input, css.textarea)} value={editor.markdown} onChange={event => { setEditor({...editor, markdown: event.target.value}) }} />
                     </label>
 
-                    <label className={css.field}>
-                      <span className={css.fieldLabel}>{t('notes.note.tags')}</span>
-                      <input className={css.input} value={editor.tags} placeholder={t('notes.note.tags.placeholder')} onChange={event => { setEditor({...editor, tags: event.target.value}) }} />
-                    </label>
+                    {!bodyOnly && (
+                      <>
+                        <label className={css.field}>
+                          <span className={css.fieldLabel}>{t('notes.note.tags')}</span>
+                          <input className={css.input} value={editor.tags} placeholder={t('notes.note.tags.placeholder')} onChange={event => { setEditor({...editor, tags: event.target.value}) }} />
+                        </label>
 
-                    <label className={css.field}>
-                      <span className={css.fieldLabel}>{t('notes.note.access')}</span>
-                      <select className={css.input} value={editor.access} onChange={event => { setEditor({...editor, access: event.target.value as NoteAccess}) }}>
-                        {ACCESS_TIERS.map(tier => <option key={tier.value} value={tier.value}>{t(tier.key)}</option>)}
-                      </select>
-                    </label>
+                        <label className={css.field}>
+                          <span className={css.fieldLabel}>{t('notes.note.access')}</span>
+                          <select className={css.input} value={editor.access} onChange={event => { setEditor({...editor, access: event.target.value as NoteAccess}) }}>
+                            {ACCESS_TIERS.map(tier => <option key={tier.value} value={tier.value}>{t(tier.key)}</option>)}
+                          </select>
+                        </label>
+                      </>
+                    )}
 
                     {error && <div className={css.error}>{t('notes.error')}</div>}
                   </div>

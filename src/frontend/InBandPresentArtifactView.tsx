@@ -253,12 +253,22 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
 
         update()
 
-        // 对话列的宽度随侧边栏开合、页签切换而变，用观察器盯着
+        // 对话列的宽度随侧边栏开合、页签切换、拖动分隔条而变，用观察器盯着。
+        // better-sidebar 会给宿主对话列打 [data-dsh-center-col]；没有它时退回观察右侧栏面板，
+        // 这样两种布局下拖动分隔条，课件右边界都能跟着指针实时走。
+        const observed = new Set<Element>()
         const observer = new ResizeObserver(() => update())
-        const column = document.querySelector('[data-dsh-center-col]')
-        if (column !== null) observer.observe(column)
+        const observeColumns = (): void => {
+            for (const element of document.querySelectorAll('[data-dsh-center-col], [data-sidebar-right-panel]')) {
+                if (observed.has(element)) continue
+                observed.add(element)
+                observer.observe(element)
+            }
+        }
+        observeColumns()
 
-        const timer = window.setInterval(update, 800)
+        // 右侧栏面板可能在进入全屏后才由「有问题」挂载，定期重新收集观察目标
+        const timer = window.setInterval(() => { observeColumns(); update() }, 500)
         return () => {
             observer.disconnect()
             window.clearInterval(timer)
