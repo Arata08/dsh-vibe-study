@@ -12,6 +12,6 @@ export const inject = ['commands', 'skills', 'tools', 'agents', 'webServer']
 export const Config = LearningService.Config
 
 // 后端插件入口只负责挂载统一拥有 DVS 生命周期的 LearningService，前端入口见 frontend/
-export function apply(ctx: Context, config?: LearningConfig): void {
-    ctx.plugin(LearningService, config ?? {})
+export function apply(ctx: Context, config?: Record<string, unknown>): void {
+    ctx.plugin(LearningService, (config ?? {}) as never)
 }

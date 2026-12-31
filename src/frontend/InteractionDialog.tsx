@@ -11,11 +11,9 @@ import {useEffect, useState} from 'react'
 import {Button, JsonTree, MarkdownText} from '@deepseek-ai/dsh-client-ui-primitives'
 import type {InteractionCardProps} from './contract.ts'
 import type {InteractionEventDto, PendingInteractionDto} from '../shared/api.ts'
+import {translateDynamicLabel} from '../shared/interaction-labels.ts'
+import {useTranslate} from './i18n.ts'
 import css from './InteractionDialog.module.css'
-
-// Markdown 与 JSON 树的界面文案，原语组件要求由调用方提供
-const MARKDOWN_LABELS = {code: {copyLabel: '复制', copiedLabel: '已复制'}, footnotes: '脚注'}
-const JSON_TREE_LABELS = {copyValue: '复制值', copyJson: '复制 JSON', copyPath: '复制路径', copyPrettyJson: '复制格式化 JSON', copyCompactJson: '复制紧凑 JSON', copied: '已复制', copyFailed: '复制失败', collapseNode: '折叠', expandNode: '展开', copyButtonTitle: (action: string) => action}
 
 interface CardProps {
     readonly interaction: PendingInteractionDto
@@ -25,34 +23,41 @@ interface CardProps {
 }
 
 function Card({interaction, busy, error, onSelect}: CardProps) {
+    const t = useTranslate()
     const custom = interaction.allowCustom === true
     const [text, setText] = useState('')
+    const MARKDOWN_LABELS = {code: {copyLabel: t('md.copy'), copiedLabel: t('md.copied')}, footnotes: t('md.footnotes')}
+    const JSON_TREE_LABELS = {copyValue: t('json.copyValue'), copyJson: t('json.copyJson'), copyPath: t('json.copyPath'), copyPrettyJson: t('json.copyPrettyJson'), copyCompactJson: t('json.copyCompactJson'), copied: t('md.copied'), copyFailed: t('json.copyFailed'), collapseNode: t('json.collapse'), expandNode: t('json.expand'), copyButtonTitle: (action: string) => action}
+    const lang = t('settings.language.zh') === '简体中文' ? 'zh' : 'en'
+    const title = translateDynamicLabel(interaction.title, lang)
+    const customLabel = interaction.customLabel === undefined ? undefined : translateDynamicLabel(interaction.customLabel, lang)
+    const customPlaceholder = interaction.customPlaceholder === undefined ? undefined : translateDynamicLabel(interaction.customPlaceholder, lang)
 
-    return <div className={css.card} role="group" aria-label={interaction.title}>
+    return <div className={css.card} role="group" aria-label={title}>
         <header className={css.cardHeader}>
             <span className={css.cardDot} aria-hidden="true"/>
-            <h2 className={css.cardTitle}>{interaction.title}</h2>
+            <h2 className={css.cardTitle}>{title}</h2>
         </header>
 
         {error !== null && <div className={css.error} role="alert">{error}</div>}
 
         {interaction.content.kind === 'markdown' && interaction.content.text.trim() !== '' && <div className={css.cardMarkdown}><MarkdownText text={interaction.content.text} labels={MARKDOWN_LABELS}/></div>}
-        {interaction.content.kind === 'json' && <div className={css.json}>{typeof interaction.content.value === 'object' && interaction.content.value !== null ? <JsonTree data={interaction.content.value as object | unknown[]} label="确认内容" labels={JSON_TREE_LABELS}/> : <pre className={css.primitiveJson}>{JSON.stringify(interaction.content.value, null, 2)}</pre>}</div>}
+        {interaction.content.kind === 'json' && <div className={css.json}>{typeof interaction.content.value === 'object' && interaction.content.value !== null ? <JsonTree data={interaction.content.value as object | unknown[]} label={t('json.confirmContent')} labels={JSON_TREE_LABELS}/> : <pre className={css.primitiveJson}>{JSON.stringify(interaction.content.value, null, 2)}</pre>}</div>}
 
         {custom && <div className={css.custom}>
-            {interaction.customLabel !== undefined && <label className={css.customLabel} htmlFor="dvs-interaction-custom">{interaction.customLabel}</label>}
+            {customLabel !== undefined && <label className={css.customLabel} htmlFor="dvs-interaction-custom">{customLabel}</label>}
             <textarea
                 id="dvs-interaction-custom"
                 className={css.customInput}
                 value={text}
-                placeholder={interaction.customPlaceholder ?? ''}
+                placeholder={customPlaceholder ?? ''}
                 rows={2}
                 onChange={event => setText(event.target.value)}
                 onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && text.trim() !== '') { event.preventDefault(); onSelect(interaction.options[interaction.options.length - 1]?.id ?? '', text) } }}
             />
         </div>}
 
-        <footer className={css.cardActions}>{interaction.options.map(option => <Button key={option.id} className={css.option} variant={option.id === 'confirm' ? 'primary' : option.id === 'next' ? 'primary' : 'outline'} disabled={busy} title={option.description} onClick={() => { onSelect(option.id, text.trim() === '' ? undefined : text) }}>{option.label}</Button>)}</footer>
+        <footer className={css.cardActions}>{interaction.options.map(option => <Button key={option.id} className={css.option} variant={option.id === 'confirm' ? 'primary' : option.id === 'next' ? 'primary' : 'outline'} disabled={busy} title={option.description === undefined ? undefined : translateDynamicLabel(option.description, lang)} onClick={() => { onSelect(option.id, text.trim() === '' ? undefined : text) }}>{translateDynamicLabel(option.label, lang)}</Button>)}</footer>
     </div>
 }
 

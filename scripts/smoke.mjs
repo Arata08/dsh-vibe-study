@@ -659,6 +659,79 @@ await check('笔记：删纲目时退化成全局笔记，而不是跟着纲目�
     assert.deepEqual(learning.notes.filterForModel(['测试'], otherOutline.id), [keptNote.id])
 })
 
+// ---双语 / i18n 回归---
+
+await check('语言：Config schema 默认 language=auto 且支持 .volatile()，设置接口在写入后即时切换 AI 语言与发布 settings 事件', async () => {
+    const parsed = LearningService.Config({})
+    assert.equal(parsed.language.get(), 'auto', '默认 language 应为 auto')
+
+    const events = []
+    const off = learning.dataChanges.subscribe(change => { if (change.channel === 'settings') events.push(change) })
+    try {
+        assert.equal(learning.languagePreference(), 'auto')
+        const beforeAi = learning.aiLanguage()
+        const r1 = await learning.setLanguagePreference('en')
+        assert.equal(r1.ok, true)
+        assert.equal(learning.languagePreference(), 'en')
+        assert.equal(learning.aiLanguage(), 'en')
+        assert.equal(learning.effectiveLanguage('zh'), 'en', '显式选英文时覆盖请求的 zh')
+
+        const r2 = await learning.setLanguagePreference('zh')
+        assert.equal(r2.ok, true)
+        assert.equal(learning.aiLanguage(), 'zh')
+        assert.equal(learning.effectiveLanguage('en'), 'zh')
+
+        const rAuto = await learning.setLanguagePreference('auto')
+        assert.equal(rAuto.ok, true)
+        assert.equal(learning.effectiveLanguage('en'), 'en', 'auto 时采用调用方传入的界面语言')
+        assert.equal(learning.aiLanguage(), beforeAi)
+
+        const bad = await learning.setLanguagePreference('fr')
+        assert.equal(bad.ok, false, '非法语言值应拒绝')
+
+        assert.ok(events.length >= 3, '设置变更应广播 settings 事件供前端同步')
+    } finally {
+        off()
+        await learning.setLanguagePreference('auto')
+    }
+})
+
+await check('语言：英文提示词、英文快照、英文创作技能与动态标签映射完整可用', async () => {
+    const {BOOT_LINE_EN, FULL_GUIDE_EN, AUTHOR_GUIDE_EN, TUTOR_GUIDE_EN, renderSnapshotEn} = await import('../lib/core/prompt-en.js')
+    const {translateDynamicLabel, translateFixedLabel} = await import('../lib/shared/interaction-labels.js')
+    const {courseAuthoringSkillFor} = await import('../lib/skill/index.js')
+
+    for (const text of [BOOT_LINE_EN, FULL_GUIDE_EN, AUTHOR_GUIDE_EN, TUTOR_GUIDE_EN]) {
+        assert.ok(typeof text === 'string' && text.length > 100)
+    }
+    assert.ok(FULL_GUIDE_EN.includes('ask_next_step') && FULL_GUIDE_EN.includes('update_outline'))
+
+    const snap = renderSnapshotEn({workspaceId: 'w', learningDirExists: true, activeOutlineId: null, outlines: [], currentLesson: null, dueReviews: []})
+    assert.ok(snap.includes('[DVS Vibe Learning snapshot]') && snap.includes('no active outline'))
+
+    assert.equal(translateFixedLabel('确认', 'en'), 'Confirm')
+    assert.equal(translateFixedLabel('Confirm', 'zh'), '确认')
+    assert.equal(translateDynamicLabel('「线性代数」讲完了，接下来怎么走？', 'en'), 'Finished "线性代数" — what next?')
+    assert.equal(translateDynamicLabel('Finished "线性代数" — what next?', 'zh'), '「线性代数」讲完了，接下来怎么走？')
+
+    const skillEn = courseAuthoringSkillFor('en')
+    assert.equal(skillEn.name, 'course-authoring')
+    assert.ok(skillEn.content.includes('English') && skillEn.content.includes('window.DVS.submit'))
+})
+
+await check('语言：英文 README、locale 元数据与中英文 detail 文档齐备且 meta.detail 指向存在文件', async () => {
+    const {readFile} = await import('node:fs/promises')
+    const readmeEn = await readFile(new URL('../README.en.md', import.meta.url), 'utf8')
+    assert.ok(readmeEn.includes('# Vibe Study') && readmeEn.includes('## Installation') && readmeEn.includes('## Language'))
+
+    for (const locale of ['zh', 'en']) {
+        const meta = JSON.parse(await readFile(new URL(`../locale/${locale}.json`, import.meta.url), 'utf8'))
+        assert.ok(typeof meta.meta?.title === 'string' && typeof meta.meta?.detail === 'string')
+        const detail = await readFile(new URL(`../${meta.meta.detail}`, import.meta.url), 'utf8')
+        assert.ok(detail.includes('./images/'), `${meta.meta.detail} 应引用 ./images/ 下的图片`)
+    }
+})
+
 // ---汇总---
 
 for (const [name, ok] of results) console.log(`${ok ? '✓' : '✗'} ${name}`)

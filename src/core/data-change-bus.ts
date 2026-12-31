@@ -1,6 +1,6 @@
 // 后端事实源变更通知：只表达数据域失效，不携带业务数据，也不理解前端
 
-export type DataChangeChannel = 'workspace' | 'learning' | 'notes'
+export type DataChangeChannel = 'workspace' | 'learning' | 'notes' | 'settings'
 
 export interface DataChange {
   readonly id: number
@@ -21,6 +21,8 @@ export class DataChangeBus {
   publish(channel: 'workspace' | 'learning', workspaceId: string): DataChange
 
   publish(channel: 'notes'): DataChange
+
+  publish(channel: 'settings'): DataChange
 
   publish(channel: DataChangeChannel, workspaceId?: string): DataChange {
     const change: DataChange = {id: this.nextId++, channel, ...(workspaceId === undefined ? {} : {workspaceId})}

@@ -8,18 +8,23 @@ import {lessonExits} from '../core/outline.ts'
 import {LEARNING_ARTIFACT_PATH_PATTERN} from '../core/files.ts'
 import type {ArtifactKind} from '../shared/artifacts.ts'
 import type {OutlineNode, OutlinePhase, ReviewRating} from '../shared/model.ts'
+import {translateDynamicLabel, translateFixedLabel} from '../shared/interaction-labels.ts'
 
 interface ConfirmAnswer { readonly confirmed: boolean; readonly custom?: string }
 
 async function confirmWrite(learning: LearningService, agent: Agent, title: string, detail: unknown, signal?: AbortSignal): Promise<ConfirmAnswer> {
     try {
         const content = typeof detail === 'string' ? {kind: 'markdown' as const, text: detail} : {kind: 'json' as const, value: detail as JsonValue}
+        const lang = learning.aiLanguage()
+        const labels = lang === 'en'
+            ? {ok: 'Confirm', okDesc: 'Allow this write', cancel: 'Cancel', cancelDesc: 'Cancel this write'}
+            : {ok: '确认', okDesc: '允许本次写入', cancel: '取消', cancelDesc: '放弃本次写入'}
 
-        const answer = await learning.interactions.ask({agent, title, content, options: [{id: 'confirm', label: '确认', description: '允许本次写入'}, {id: 'cancel', label: '取消', description: '放弃本次写入'}], signal})
+        const answer = await learning.interactions.ask({agent, title: translateDynamicLabel(title, lang), content, options: [{id: 'confirm', label: labels.ok, description: labels.okDesc}, {id: 'cancel', label: labels.cancel, description: labels.cancelDesc}], signal})
 
         return {confirmed: answer.optionId === 'confirm'}
     } catch {
-        return {confirmed: false, custom: `系统提问用户 ${title} 时出错`}
+        return {confirmed: false, custom: learning.aiLanguage() === 'en' ? `Error asking user "${title}"` : `系统提问用户 ${title} 时出错`}
     }
 }
 
@@ -73,7 +78,21 @@ export interface LearningTools {
 export function installLearningTools(ctx: Context, learning: LearningService): LearningTools {
     // 0.3.0 起工具不再带 when 条件：可见范围改由各代理的作用域限制表达，越权调用由守卫兜底
     const definitions: {readonly audiences: readonly LearningAudience[], readonly tool: ToolDefinition}[] = []
-    const register = (audiences: readonly LearningAudience[], tool: ToolDefinition) => { definitions.push({audiences, tool: guardArgs(tool)}) }
+    const withLocalizedPresentCall = (base: ToolDefinition): ToolDefinition => {
+        const presentCall = base.presentCall
+        if (presentCall === undefined) return base
+        return {
+            ...base,
+            presentCall: ((args: unknown) => {
+                const view = presentCall(args)
+                if (view === null || typeof view !== 'object' || typeof (view as {title?: unknown}).title !== 'string') return view
+                return {...view, title: translateFixedLabel((view as {title: string}).title, learning.aiLanguage())}
+            }) as typeof presentCall,
+        }
+    }
+    const register = (audiences: readonly LearningAudience[], tool: ToolDefinition): void => {
+        definitions.push({audiences, tool: withLocalizedPresentCall(guardArgs(tool))})
+    }
 
     register(AUTHORING, defineTool({
         name: 'allocate_artifact',
@@ -325,28 +344,31 @@ export function installLearningTools(ctx: Context, learning: LearningService): L
                 if (exits === null) return {outcome: 'error' as const, detail: `课程不在该大纲里：${args.lesson_id}`}
 
                 const options: Array<{id: string; label: string; description: string}> = []
+                const en = learning.aiLanguage() === 'en'
                 // 这一课岔出过支线：给一个明确入口，否则用户只能靠「提问」绕过去
                 const branch = exits.branches[0]
-                if (branch !== undefined) options.push({id: 'branch', label: '走这条支线', description: `支线：${branch.title}`})
-                if (exits.next !== null) options.push({id: 'next', label: exits.onBranch ? '继续这条支线' : '进入下一节', description: `下一节：${exits.next.title}`})
-                if (exits.backToMain !== null) options.push({id: 'back-to-main', label: '回主线', description: `回主线：${exits.backToMain.title}`})
+                if (branch !== undefined) options.push({id: 'branch', label: en ? 'Take this branch' : '走这条支线', description: en ? `Branch: ${branch.title}` : `支线：${branch.title}`})
+                if (exits.next !== null) options.push({id: 'next', label: en ? (exits.onBranch ? 'Continue this branch' : 'Next lesson') : (exits.onBranch ? '继续这条支线' : '进入下一节'), description: en ? `Next: ${exits.next.title}` : `下一节：${exits.next.title}`})
+                if (exits.backToMain !== null) options.push({id: 'back-to-main', label: en ? 'Back to main line' : '回主线', description: en ? `Main line: ${exits.backToMain.title}` : `回主线：${exits.backToMain.title}`})
                 // 走到头时也得给个明确出路，不能只剩「提问」
-                if (options.length === 0) options.push({id: 'next', label: '结束这门课', description: '没有后续课时了'})
-                options.push({id: 'ask', label: '提问', description: '写下来，我针对这个问题讲'})
+                if (options.length === 0) options.push({id: 'next', label: en ? 'Finish this course' : '结束这门课', description: en ? 'No further lessons' : '没有后续课时了'})
+                options.push({id: 'ask', label: en ? 'Ask' : '提问', description: en ? 'Write your question below' : '写下来，我针对这个问题讲'})
 
                 // 卡片里再带一份刚保存的批改摘要：用户得先看见自己考得怎么样，才谈得上决定追问还是下一节
                 const boundArtifactId = outline.artifactBindings[args.lesson_id]
                 const verdict = boundArtifactId === undefined ? undefined : (await learning.runs.list('lesson', boundArtifactId, requireCwd(agent))).find(run => run.verdict !== undefined)?.verdict
-                const gradeLine = verdict === undefined ? '' : `**本次批改：${verdict.score === undefined ? '' : `${verdict.score} 分 · `}${verdict.comment ?? ''}**\n\n`
-                const hint = options.length === 2 ? '先看上面那段批改：还有想问的就写下来，我会针对它讲；觉得懂了就到这儿。' : '先看上面那段批改：还有想问的就写下来，我会针对它讲，并从这一节为你岔出一条支线；觉得懂了就继续往前走。'
+                const gradeLine = verdict === undefined ? '' : en ? `**Grading: ${verdict.score === undefined ? '' : `${verdict.score} pts · `}${verdict.comment ?? ''}**\n\n` : `**本次批改：${verdict.score === undefined ? '' : `${verdict.score} 分 · `}${verdict.comment ?? ''}**\n\n`
+                const hint = en
+                    ? (options.length === 2 ? 'Read the grading above first. Write any questions below and I will explain them; if you are ready, continue from here.' : 'Read the grading above first. Write any questions below to branch a side lesson from here, or move forward when you are ready.')
+                    : (options.length === 2 ? '先看上面那段批改：还有想问的就写下来，我会针对它讲；觉得懂了就到这儿。' : '先看上面那段批改：还有想问的就写下来，我会针对它讲，并从这一节为你岔出一条支线；觉得懂了就继续往前走。')
                 const answer = await learning.interactions.ask({
                     agent,
-                    title: args.lesson_title === undefined ? '接下来' : `「${args.lesson_title}」讲完了，接下来怎么走？`,
+                    title: args.lesson_title === undefined ? (en ? 'Next step' : '接下来') : en ? `Finished "${args.lesson_title}" — what next?` : `「${args.lesson_title}」讲完了，接下来怎么走？`,
                     content: {kind: 'markdown', text: `${gradeLine}${hint}`},
                     options,
                     allowCustom: true,
-                    customLabel: args.question_label ?? '有什么想问的？',
-                    customPlaceholder: args.question_placeholder ?? '把问题写在这里，然后点「提问」',
+                    customLabel: args.question_label ?? (en ? 'Any questions?' : '有什么想问的？'),
+                    customPlaceholder: args.question_placeholder ?? (en ? 'Write your question here, then click Ask' : '把问题写在这里，然后点「提问」'),
                     signal: exec.signal,
                 })
 

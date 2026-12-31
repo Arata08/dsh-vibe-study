@@ -8,6 +8,7 @@ import type {ReviewPlan} from '../shared/model.ts'
 import {DUE_REVIEW_STARTED_EVENT} from '../shared/constants.ts'
 import {lessonTitlesOf} from './outlineTree.ts'
 import css from './ReviewDueCard.module.css'
+import {useTranslate} from './i18n.ts'
 
 // 到期时刻的检查粒度：一分钟够用，再密也只是白白重渲染
 const DUE_TICK_MS = 60_000
@@ -30,7 +31,8 @@ function dueAtOf(plan: ReviewPlan): number | null {
 
 // 到期提醒只看工作区的复习排期，不看本会话进没进学习：提醒的是「这个工作区该复习了」，
 // 与用户此刻在哪个会话、激活的是哪份大纲都无关。点下去若本会话还没进入学习，投递会顺手把它带进去
-export function ReviewDueCard({useLearning, sessionId, card, t}: ReviewDueCardProps) {
+export function ReviewDueCard({useLearning, sessionId, card, t: fallbackT}: ReviewDueCardProps) {
+    const t = useTranslate(fallbackT)
     const learning = useLearning(source => source.learning)
     const [expanded, setExpanded] = useState(false)
     const [busy, setBusy] = useState<string | null>(null)

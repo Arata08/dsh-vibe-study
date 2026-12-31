@@ -12,7 +12,7 @@ import {outlineArtifactIds} from '../core/outline.ts'
 import {artifactKindOf} from '../shared/artifacts.ts'
 import type {AbortRunRequest, DeleteLearningEntityRequest, DirectRunRequest, InbandPresentRequest, LearningDataDto} from '../shared/api.ts'
 import {CORDIS_EFFECT_BACKEND_ROUTES, DVS_SERVER_ROUTE_PREFIX} from '../shared/constants.ts'
-import {dueReviewSessionTitle, ownerOutlineIdOf, presentSessionTitle, renderDueReviewInstruction, renderPresentInstruction, resolveArtifactOwner, type PanelSessionContext} from '../core/panel-intent.ts'
+import {dueReviewSessionTitle, ownerOutlineIdOf, presentSessionTitle, renderDueReviewInstruction, renderDueReviewInstructionEn, renderPresentInstruction, renderPresentInstructionEn, resolveArtifactOwner, type PanelSessionContext} from '../core/panel-intent.ts'
 import type {NoteAccess} from '../shared/model.ts'
 import {getWorkspaceCwdOrNullByItsHashId, recordWorkspaceHashIdByGeneratingItFromItsCwd} from './workspace-hash-id-related.ts'
 
@@ -30,7 +30,7 @@ const RUN_PAGE_PATTERN = new RegExp(`^/learning/([a-f0-9]{12})/(lessons|reviews|
 const PREVIEW_PATTERN = new RegExp(`^/learning/([a-f0-9]{12})/(lessons|reviews|quizzes)/(${ARTIFACT_ID})/index\\.html$`, 'iu')
 const THEME_CSS = `:root { --dvs-font: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
 body.dvs-artifact { font-family: var(--dvs-font); margin: 0; line-height: 1.6; }`
-const BRIDGE_JS = `(function () {
+const BRIDGE_JS_TEMPLATE = `(function () {
     window.DVS = {submit: function (payload) {
         return fetch("./submit", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload === undefined ? null : payload)}).then(function (response) { return response.json() })
     }}
@@ -65,11 +65,11 @@ const BRIDGE_JS = `(function () {
             })
             box.appendChild(item)
         }
-        addItem("复制", function () {
+        addItem(L_COPY, function () {
             if (navigator.clipboard === undefined) return
             navigator.clipboard.writeText(text)
         })
-        addItem("引用到右侧追问", function () {
+        addItem(L_QUOTE, function () {
             window.parent.postMessage({source: "dvs-artifact", type: "quote", text: text}, "*")
         })
         document.body.appendChild(box)
@@ -97,6 +97,12 @@ const BRIDGE_JS = `(function () {
     window.addEventListener("scroll", closeMenu, true)
 })()`
 
+function bridgeJsFor(language: 'zh' | 'en'): string {
+    const copy = language === 'en' ? 'Copy' : '复制'
+    const quote = language === 'en' ? 'Quote in side chat' : '引用到右侧追问'
+    return `var L_COPY=${JSON.stringify(copy)},L_QUOTE=${JSON.stringify(quote)};\n` + BRIDGE_JS_TEMPLATE
+}
+
 function injectIntoHtml(html: string, writable: boolean): string {
     const injection = `<link rel="stylesheet" href="/learning/theme.css">${writable ? '\n<script src="/learning/bridge.js"></script>' : ''}`
     const headClose = /<\/head>/iu.exec(html)
@@ -118,6 +124,11 @@ function sendText(res: ServerResponse, status: number, body: string, type = 'tex
 function headerOf(req: IncomingMessage, name: string): string | undefined {
     const value = req.headers[name]
     return Array.isArray(value) ? value[0] : value
+}
+
+function uiFromHeader(req: IncomingMessage): string | undefined {
+    const value = headerOf(req, 'x-dvs-ui')
+    return value === 'en' || value === 'zh' ? value : undefined
 }
 
 // 来源围栏：只放行回环 Host，拒绝浏览器标明的跨站请求
@@ -190,7 +201,7 @@ export function installLearningRoutes(ctx: Context, learning: LearningService): 
         const path = url.pathname
 
         if (req.method === 'GET' && path === '/learning/theme.css') return sendText(res, 200, THEME_CSS, 'text/css; charset=utf-8', {'Access-Control-Allow-Origin': '*'})
-        if (req.method === 'GET' && path === '/learning/bridge.js') return sendText(res, 200, BRIDGE_JS, 'application/javascript; charset=utf-8', {'Access-Control-Allow-Origin': '*'})
+        if (req.method === 'GET' && path === '/learning/bridge.js') return sendText(res, 200, bridgeJsFor(learning.aiLanguage()), 'application/javascript; charset=utf-8', {'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store'})
 
         const runAction = RUN_ACTION_PATTERN.exec(path)
         if (req.method === 'OPTIONS' && runAction !== null) {
@@ -377,6 +388,22 @@ export function installLearningRoutes(ctx: Context, learning: LearningService): 
         }
 
         if (req.method === 'GET' && path === '/learning/api/notes') return sendJson(res, 200, learning.notes.snapshot())
+
+        if (path === '/learning/api/settings') {
+            if (req.method === 'GET') {
+                const uiParam = url.searchParams.get('ui')
+                const preference = learning.languagePreference()
+                const requested = uiParam === 'en' || uiParam === 'zh' ? uiParam : undefined
+                return sendJson(res, 200, {language: preference, effective: learning.effectiveLanguage(requested), aiLanguage: learning.aiLanguage()})
+            }
+            if (req.method === 'POST') {
+                const body = await readBody(req) as {readonly language?: unknown}
+                const result = await learning.setLanguagePreference(body.language)
+                return result.ok
+                    ? sendJson(res, 200, {ok: true, language: result.language, effective: learning.effectiveLanguage(uiFromHeader(req))})
+                    : sendJson(res, 400, {ok: false, error: result.error ?? '设置失败'})
+            }
+        }
         if (req.method === 'POST' && path === '/learning/api/notes') {
             const body = await readBody(req) as Record<string, unknown>
             const action = asString(body.action)
@@ -396,27 +423,30 @@ export function installLearningRoutes(ctx: Context, learning: LearningService): 
             const body = await readBody(req) as Partial<InbandPresentRequest>
             const cwd = resolveCwd(asString(body.workspaceId))
             if (cwd === null) return sendJson(res, 404, {ok: false, error: '未知的工作区'})
+            const en = learning.aiLanguage() === 'en'
 
             if (body.intent === 'start-due-review') {
                 const plan = await learning.reviewPlansFor(cwd).read(asString(body.planId))
-                if (plan === null) return sendJson(res, 404, {ok: false, error: '复习计划不存在'})
+                if (plan === null) return sendJson(res, 404, {ok: false, error: en ? 'Review plan does not exist' : '复习计划不存在'})
 
                 const outline = await learning.readOutline(cwd, plan.outlineId)
-                return sendJson(res, 200, await deliverIntent(body, '开始到期复习', plan.outlineId, dueReviewSessionTitle(plan, outline), session => renderDueReviewInstruction(plan, outline, session)))
+                const summary = en ? 'Start due review' : '开始到期复习'
+                return sendJson(res, 200, await deliverIntent(body, summary, plan.outlineId, dueReviewSessionTitle(plan, outline), session => en ? renderDueReviewInstructionEn(plan, outline, session) : renderDueReviewInstruction(plan, outline, session)))
             }
 
-            if (body.intent !== 'present-existing') return sendJson(res, 400, {ok: false, error: '会话内呈现的意图无效'})
+            if (body.intent !== 'present-existing') return sendJson(res, 400, {ok: false, error: en ? 'Invalid in-band present intent' : '会话内呈现的意图无效'})
             const kind = artifactKindOf(asString(body.category))
             const artifactId = asString(body.artifactId)
-            if (kind === null || !isValidArtifactId(artifactId) || !await learning.artifactsFor(cwd).exists(kind, artifactId)) return sendJson(res, 404, {ok: false, error: '工件不存在'})
+            if (kind === null || !isValidArtifactId(artifactId) || !await learning.artifactsFor(cwd).exists(kind, artifactId)) return sendJson(res, 404, {ok: false, error: en ? 'Artifact does not exist' : '工件不存在'})
             const runId = body.runId === undefined ? undefined : asString(body.runId)
-            if (runId !== undefined && (!isValidRunId(runId) || !await learning.runs.exists({cwd, kind, artifactId, runId}) || await learning.runs.outcome({cwd, kind, artifactId, runId}) !== null)) return sendJson(res, 409, {ok: false, error: '指定的 Run 不是 Active'})
+            if (runId !== undefined && (!isValidRunId(runId) || !await learning.runs.exists({cwd, kind, artifactId, runId}) || await learning.runs.outcome({cwd, kind, artifactId, runId}) !== null)) return sendJson(res, 409, {ok: false, error: en ? 'The specified Run is not active' : '指定的 Run 不是 Active'})
             const title = await learning.artifactsFor(cwd).title(kind, artifactId)
             const owner = resolveArtifactOwner(kind, artifactId, await learning.listOutlines(cwd), await learning.reviewPlansFor(cwd).list(), await learning.reviewPlansFor(cwd).temporaryManifest())
             const runs = await learning.runs.list(kind, artifactId, cwd)
             const artifactPath = learning.filesFor(cwd).artifactHtml(kind, artifactId)
+            const summary = en ? `Present artifact "${title}"` : `呈现工件「${title}」`
 
-            return sendJson(res, 200, await deliverIntent(body, `呈现工件「${title}」`, ownerOutlineIdOf(owner), presentSessionTitle(kind, title, owner), session => renderPresentInstruction({kind, title, path: artifactPath, ...(runId === undefined ? {} : {runId}), owner, runs, session})))
+            return sendJson(res, 200, await deliverIntent(body, summary, ownerOutlineIdOf(owner), presentSessionTitle(kind, title, owner), session => en ? renderPresentInstructionEn({kind, title, path: artifactPath, ...(runId === undefined ? {} : {runId}), owner, runs, session}) : renderPresentInstruction({kind, title, path: artifactPath, ...(runId === undefined ? {} : {runId}), owner, runs, session})))
         }
 
         // Run 页面服务创建时冻结的副本，后续对工件的编辑不影响进行中的 Run

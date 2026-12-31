@@ -173,3 +173,33 @@ export function presentSessionTitle(kind: ArtifactKind, title: string, owner: Ar
 export function dueReviewSessionTitle(plan: ReviewPlan, outline: Outline | null): string {
     return `复习 · ${lessonName(outline, plan.lessonId)}`
 }
+
+export function renderPresentInstructionEn(input: PresentInstructionInput): string {
+    const call = `present_artifact(kind='${input.kind}', path='${input.path}'${input.runId === undefined ? '' : `, run_id='${input.runId}'`})`
+    const ownerText = describeOwner(input.owner)
+    const session = input.session
+    const sessionText = session.activeOutlineId === null ? 'The session has no active outline.' : session.activeOutlineId === (ownerOutlineIdOf(input.owner) ?? '') ? 'The session active outline is the owner outline.' : `The session active outline is ${session.activeOutlineId} (different from the owner outline).`
+    const runsText = input.runs.length === 0 ? 'No runs yet.' : `${input.runs.length} run(s) exist.`
+    const readFirst = input.owner.role !== 'quiz' && ownerOutlineIdOf(input.owner) !== null && !session.knowsOutline ? `First call get_outline(outline_id='${ownerOutlineIdOf(input.owner)}'), then ` : 'Please '
+    const flow = input.owner.role === 'quiz'
+        ? 'A quiz has no state machine: after completed, grade and save_feedback only — do not change outline or review plans.'
+        : input.owner.role === 'lesson' && session.activeOutlineId === input.owner.outline.id && input.owner.outline.workflow.currentLessonId === input.owner.lessonId
+            ? 'This is the current lesson in normal flow: present it, and after completed grade and save_feedback (do not advance Workflow implicitly unless the user asks via workflow transition rules).'
+            : `This is a review or non-current artifact: ${session.knowsOutline ? 'look-back rules apply — grade and save feedback without changing Workflow or review plans.' : 'look-back rules apply.'}`
+    return [
+        `The user asked from the learning panel to present this ${input.kind} artifact "${input.title}" in this session. Respond and grade in English.`,
+        ownerText,
+        sessionText,
+        runsText,
+        `${readFirst}call ${call}. ${flow}`,
+    ].join('\n')
+}
+
+export function renderDueReviewInstructionEn(plan: ReviewPlan, outline: Outline | null, session: PanelSessionContext): string {
+    const lessonTitle = outline === null ? plan.lessonId : (findOutlineLesson(outline, plan.lessonId)?.title ?? plan.lessonId)
+    const readFirst = outline !== null && !session.knowsOutline ? `First call get_outline(outline_id='${plan.outlineId}'), then ` : 'Please '
+    return [
+        `The user confirmed starting the due review of plan ${plan.id} for lesson "${lessonTitle}" (lesson_id: ${plan.lessonId}). Respond and grade in English.`,
+        readFirst + 'call claim_review_plan_round to get the active round, author a new Review Artifact, bind it with update_review_plan_round_artifact_binding, then present, grade, save_feedback, and finally call update_review_plan to settle the plan.',
+    ].join('\n')
+}

@@ -6,6 +6,8 @@ import {IconChevronRightOutlineMedium, IconPlayOutlineMedium} from '@deepseek-ai
 import type {ArtifactPresentationCardProps} from './contract.ts'
 import type {} from '../shared/projection.ts'
 import css from './ArtifactPresentationCard.module.css'
+import {useTranslate} from './i18n.ts'
+import type {VibeLearningKey} from './locales.ts'
 
 // 一条待作答的课件：来自学习域里 state 为 active 且已被会话内呈现的 Run
 interface PendingPresentation {
@@ -19,13 +21,9 @@ interface PendingPresentation {
     readonly modifiedAt: string
 }
 
-function subtitleOf(kind: 'lesson' | 'review' | 'quiz'): string {
-    if (kind === 'lesson') return '课件等待作答'
-    if (kind === 'review') return '复习等待作答'
-    return '小测等待作答'
-}
-
-export function ArtifactPresentationCard({useLearning, useProjection, openPresentation, t}: ArtifactPresentationCardProps) {
+export function ArtifactPresentationCard({useLearning, useProjection, openPresentation, t: fallbackT}: ArtifactPresentationCardProps) {
+    const t = useTranslate(fallbackT)
+    const subtitleKeyOf = (kind: 'lesson' | 'review' | 'quiz'): VibeLearningKey => kind === 'lesson' ? 'card.present.sub.waiting.lesson' : kind === 'review' ? 'card.present.sub.waiting.review' : 'card.present.sub.waiting.quiz'
     const learning = useLearning(source => source.learning)
     const projection = useProjection('dvsLearning')
     const [expanded, setExpanded] = useState(false)
@@ -44,13 +42,13 @@ export function ArtifactPresentationCard({useLearning, useProjection, openPresen
                 for (const run of artifact.runs) {
                     if (run.state !== 'active' || run.inBandSessionId === undefined || run.inBandCallId === undefined) continue
 
-                    rows.push({kind, artifactId: artifact.artifactId, runId: run.runId, callId: run.inBandCallId, sessionId: run.inBandSessionId, title: artifact.title, subtitle: subtitleOf(kind), modifiedAt: run.modifiedAt})
+                    rows.push({kind, artifactId: artifact.artifactId, runId: run.runId, callId: run.inBandCallId, sessionId: run.inBandSessionId, title: artifact.title, subtitle: t(subtitleKeyOf(kind)), modifiedAt: run.modifiedAt})
                 }
             }
         }
 
         return rows.sort((left, right) => right.modifiedAt.localeCompare(left.modifiedAt))
-    }, [learning.data, projection])
+    }, [learning.data, projection, t])
 
     const rows = pending()
 
@@ -81,7 +79,7 @@ export function ArtifactPresentationCard({useLearning, useProjection, openPresen
                 <button type="button" className={css.primary} onClick={() => open(newest)}>
                     <span className={css.primaryMain}>
                         <span className={css.primaryTitle}>{newest.title}</span>
-                        <span className={css.primarySub}>{`${newest.subtitle} · 点此打开`}</span>
+                        <span className={css.primarySub}>{`${newest.subtitle} · ${t('card.present.sub.open')}`}</span>
                     </span>
                     <IconPlayOutlineMedium className={css.primaryIcon}/>
                 </button>

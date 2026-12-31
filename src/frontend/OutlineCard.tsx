@@ -7,6 +7,7 @@ import type {OutlineCardProps} from './contract.ts'
 import type {} from '../shared/projection.ts'
 import type {OutlineLessonNode, OutlineNode} from '../shared/model.ts'
 import css from './OutlineCard.module.css'
+import {useTranslate} from './i18n.ts'
 
 function lessonNodes(nodes: readonly OutlineNode[]): OutlineLessonNode[] {
     const lessons: OutlineLessonNode[] = []
@@ -17,7 +18,8 @@ function lessonNodes(nodes: readonly OutlineNode[]): OutlineLessonNode[] {
     return lessons
 }
 
-export function OutlineCard({useLearning, useProjection, t}: OutlineCardProps) {
+export function OutlineCard({useLearning, useProjection, t: fallbackT}: OutlineCardProps) {
+    const t = useTranslate(fallbackT)
     const learning = useLearning(source => source.learning)
     const projection = useProjection('dvsLearning')
     const [expanded, setExpanded] = useState(false)
@@ -40,7 +42,7 @@ export function OutlineCard({useLearning, useProjection, t}: OutlineCardProps) {
             {expanded && <div className={css.body}>{projection?.entered !== true ? <div className={css.empty}>{t('card.outline.notLearning')}</div> : learning.phase === 'error' ? <div className={css.empty}>{t('state.error')}</div> : learning.phase === 'idle' ? <div className={css.empty}>{t('state.idle')}</div> : learning.phase !== 'ready' ? <div className={css.empty}>{t('state.loading')}</div> : active === null ? <div className={css.empty}>{t('card.outline.empty')}</div> : <ul className={css.list}>{active.lessons.map(lesson => {
                 const current = active.outline.workflow.currentLessonId === lesson.id
                 const completed = active.outline.workflow.completedLessonIds.includes(lesson.id)
-                return <li key={lesson.id} className={clsx(css.lesson, current && css.lessonCurrent)}><span className={css.lessonTitle}>{lesson.title}</span>{current && <span className={css.currentBadge}>{active.outline.workflow.phase === 'qa' ? '答疑中' : '学习中'}</span>}{completed && <span className={css.currentBadge}>已完成</span>}</li>
+                return <li key={lesson.id} className={clsx(css.lesson, current && css.lessonCurrent)}><span className={css.lessonTitle}>{lesson.title}</span>{current && <span className={css.currentBadge}>{active.outline.workflow.phase === 'qa' ? t('lv.qa') : t('lv.learning')}</span>}{completed && <span className={css.currentBadge}>{t('lv.completed')}</span>}</li>
             })}</ul>}</div>}
         </div>
     )

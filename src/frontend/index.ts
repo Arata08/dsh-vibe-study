@@ -16,6 +16,8 @@ import type {ArtifactPresentationCardInject, LearningApi, LearningViewInject, No
 import {LearningView} from './LearningView.tsx'
 import {ArtifactPresentationCard} from './ArtifactPresentationCard.tsx'
 import {en, NS, zh} from './locales.ts'
+import {startSettingsStream, uiLocaleTag} from './i18n.ts'
+import {VibeStudySettingsCard} from './PluginSettingsCard.tsx'
 import {NotesCard} from './NotesCard.tsx'
 import {OutlineCard} from './OutlineCard.tsx'
 import {ReviewDueCard} from './ReviewDueCard.tsx'
@@ -55,8 +57,23 @@ function probeMainSelection(uiWorkspace: unknown): MainSelectionStore | null {
 export function apply(ctx: ClientContext): void {
     ctx.effect(() => ctx.locale.register(NS, {zh, en}), CORDIS_EFFECT_DICTIONARIES)
 
-    const t = ctx.locale.bind(NS)
+    // 标签文案跟随语言偏好：auto 时用宿主界面语言
+    const makeLabelT = () => {
+        const dict = uiLocaleTag() === 'en' ? en : zh
+        return (key: keyof typeof en): string => dict[key]
+    }
+    const t = makeLabelT()
     const store = createDvsViewStore()
+
+    // 语言设置流：跨标签页或设置页改语言时同步刷新界面
+    ctx.effect(() => startSettingsStream(), 'dvs: language settings stream')
+
+    // 插件详情页「设置」标签中注入 Vibe Study 的语言选择卡片
+    ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
+        name: 'plugins.bundle.settings',
+        id: 'dvs-language-settings',
+        order: 10,
+    }, VibeStudySettingsCard))
 
     // 数据源：引擎快照 store 经 hooks 通道提供给组件
     const learningSource: SnapshotStore<LearningSourceState> = createSnapshotStore({learning: idleLearningDomain()})
@@ -384,7 +401,7 @@ export function apply(ctx: ClientContext): void {
 
     // 注册学习 tab。兜底模式下视图渲染时上报所在会话，推迟到渲染之后以免在渲染中改 store
     const registerLearningView = (): (() => void) => ctx.slots.inject(CORDIS_SLOT_CONVERSATION_VIEW, () => ctx.slots.register({
-        name: CORDIS_SLOT_CONVERSATION_VIEW, id: LEARNING_VIEW_ID, order: 20, locale: NS, label: () => t('view.label'), store,
+        name: CORDIS_SLOT_CONVERSATION_VIEW, id: LEARNING_VIEW_ID, order: 20, locale: NS, label: () => (uiLocaleTag() === 'en' ? en : zh)['view.label'], store,
         inject: (sessionId, _): LearningViewInject => {
             if (mainSelection === null) queueMicrotask(() => reportSession(sessionId))
             return {

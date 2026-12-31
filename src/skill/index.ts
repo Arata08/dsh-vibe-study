@@ -1,9 +1,9 @@
 import type {Context} from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-skill' // 向 ctx 提供 skills
+import type {} from '@deepseek-ai/dsh-skill'
 
-const DESCRIPTION = '创作 DVS 课程工件（lesson / review / quiz）的规范。工件 = 自含 HTML（内联 JS/CSS），幻灯片式讲学 + 可视化 + 即时小题；结果经系统注入的 window.DVS.submit(anyJsonValue) 提交为不透明 JSON：记录题目与真实作答、附确定答案/正确情况与足够判阅上下文，不输出最终分数。'
+const DESCRIPTION_ZH = '创作 DVS 课程工件（lesson / review / quiz）的规范。工件 = 自含 HTML（内联 JS/CSS），幻灯片式讲学 + 可视化 + 即时小题；结果经系统注入的 window.DVS.submit(anyJsonValue) 提交为不透明 JSON：记录题目与真实作答、附确定答案/正确情况与足够判阅上下文，不输出最终分数。'
 
-const CONTENT = `# 关于课程工件的创作
+const CONTENT_ZH = `# 关于课程工件的创作
 
 创作 DVS 课程工件的规范。工件 = 一个自含 HTML 文件（内联 JS/CSS）；
 服务器会统一注入基础主题样式与提交桥 window.DVS。
@@ -31,13 +31,60 @@ anyJsonValue 是任意 JSON 值（对象/数组/原始值/null 均可），DVS �
 3. 之后需要修改时，用文件编辑工具就地改该 index.html；artifact_id 不变，已开始的 Run 不受影响。
 4. 由学习会话的主代理绑定并 present；若你是创作子代理，在最终回复里报告 artifact_id。`
 
+const DESCRIPTION_EN = 'Authoring specification for DVS course artifacts (lesson / review / quiz). An artifact = self-contained HTML (inline JS/CSS) with slide-style teaching + visuals + inline checks; results are submitted via injected window.DVS.submit(anyJsonValue) as opaque JSON: record questions and real answers, attach known answers/correctness and grading context, and do NOT output a final score.'
+
+const CONTENT_EN = `# Authoring DVS course artifacts
+
+Specification for DVS course artifacts. An artifact is a single self-contained HTML file (inline JS/CSS); the server injects base theme styles and the window.DVS submission bridge.
+
+## Structure: courseware + attached exercises
+- Courseware: slide-by-slide teaching. Every slide must include a visualization (diagram/chart/animation/interactive demo) that explains the concept clearly, with a coherent narrative across slides. Slides may include inline questions with definite answers (checked inside the artifact).
+- Attached exercises: after the courseware ends, include in-class practice or homework — either definite-answer questions (checked immediately) or open-ended questions (collect raw text without judging).
+
+## Submission (opaque JSON)
+On the final slide, gather all answers and call window.DVS.submit(anyJsonValue).
+anyJsonValue can be any JSON value (object/array/primitive/null); DVS does not prescribe a schema:
+- Record questions and the user's actual answers (verbatim);
+- When a definite answer exists, include correctness and expected vs. actual answer;
+- Include enough context for the model to grade independently of the lesson code;
+- **Do NOT** output a final score, total score, or any grading field.
+
+## Runtime environment
+Artifacts run in a sandboxed opaque origin: localStorage, sessionStorage, cookies, and IndexedDB are unavailable (they throw). Do not rely on them to persist progress; keep state in page memory.
+The window.DVS bridge only exists on Run pages, not read-only previews — check before calling.
+
+## Language
+- Write slide copy, questions, and inline feedback in English.
+
+## Persisting files
+1. Call allocate_artifact(kind) to get artifact_id and path — never invent IDs or compute hashes.
+2. Write the complete HTML in one shot to that path using the generic file-writing tool.
+3. For later edits, edit that index.html in place with the file-edit tool; artifact_id stays unchanged and started Runs are unaffected.
+4. The main agent of the learning session binds and presents it; if you are an authoring subagent, report artifact_id in your final reply.`
+
+export function courseAuthoringSkillFor(language: 'zh' | 'en') {
+  return language === 'en'
+    ? {name: 'course-authoring', description: DESCRIPTION_EN, whenToUse: 'Read before authoring any DVS lesson / review / quiz artifact.', source: 'custom' as const, content: CONTENT_EN}
+    : {name: 'course-authoring', description: DESCRIPTION_ZH, whenToUse: '创作 DVS 课程 / 复习 / 小测工件前必读。', source: 'custom' as const, content: CONTENT_ZH}
+}
+
 // 将课程工件创作 skill 注册到运行时 registry，正文直接内联，不使用目录
-export function installCourseAuthoringSkill(ctx: Context): void {
-  ctx.skills.register({
-    name: 'course-authoring',
-    description: DESCRIPTION,
-    whenToUse: '创作 DVS 课程 / 复习 / 小测工件前必读。',
-    source: 'custom',
-    content: CONTENT,
-  })
+// 传入 getLanguage 时，切换语言会先注销旧技能再按新语言重注册（返回值的 disposer 内部做同样清理）
+export function installCourseAuthoringSkill(ctx: Context, getLanguage?: () => 'zh' | 'en'): void {
+  let current: 'zh' | 'en' = getLanguage?.() ?? 'zh'
+  let dispose = ctx.skills.register(courseAuthoringSkillFor(current))
+
+  if (getLanguage !== undefined) {
+    const onVolatile = (paths: readonly (readonly string[])[]): void => {
+      if (!paths.some(path => path[0] === 'language')) return
+      const next = getLanguage()
+      if (next === current) return
+      current = next
+      dispose()
+      dispose = ctx.skills.register(courseAuthoringSkillFor(current))
+    }
+    ctx.on('loader/volatile-update' as never, onVolatile as never)
+  }
+
+  ctx.effect(() => () => dispose(), 'dvs: course-authoring skill')
 }

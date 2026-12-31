@@ -1,10 +1,15 @@
 {
   "name": "dsh-vibe-study",
-  "version": "2.1.6",
+  "version": "2.1.7",
   "description": "Vibe Study，DeepSeek Harness 的一款氛围学习插件",
-  "repository": {"type": "git", "url": "git+https://github.com/Arata08/dsh-vibe-study.git"},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arata08/dsh-vibe-study.git"
+  },
   "homepage": "https://github.com/Arata08/dsh-vibe-study#readme",
-  "bugs": {"url": "https://github.com/Arata08/dsh-vibe-study/issues"},
+  "bugs": {
+    "url": "https://github.com/Arata08/dsh-vibe-study/issues"
+  },
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -16,7 +21,8 @@
     "./client": {
       "default": "./lib/client.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "icon": "./assets/icon.png",
   "scripts": {
@@ -26,7 +32,7 @@
     "prepare": "pnpm build"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "^3.18.1",
+    "@deepseek-ai/schemastery": "^3.21.0",
     "clsx": "^2.1.1",
     "ts-fsrs": "^5.4.0",
     "zod": "4.6.6"
@@ -67,6 +73,7 @@
     "@deepseek-ai/dsh-client-store": "0.4.0-rc.2",
     "@deepseek-ai/dsh-client-ui-chat": "0.4.0-rc.2",
     "@deepseek-ai/dsh-client-ui-conversation": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.4.0-rc.2",
     "@deepseek-ai/dsh-client-ui-primitives": "0.4.0-rc.2",
     "@deepseek-ai/dsh-client-ui-renderer": "0.4.0-rc.2",
     "@deepseek-ai/dsh-client-ui-session": "0.4.0-rc.2",
@@ -110,8 +117,19 @@
   "files": [
     "lib/",
     "assets/",
+    "locale/",
+    "docs/DETAIL.zh.md",
+    "docs/DETAIL.en.md",
+    "docs/images/整体.png",
+    "docs/images/批改.png",
+    "docs/images/复习.png",
+    "docs/images/复习提醒.png",
+    "docs/images/进入学习.png",
+    "docs/images/动画.gif",
+    "docs/images/笔记.gif",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "README.en.md"
   ],
   "engines": {
     "node": ">=24.9.0",

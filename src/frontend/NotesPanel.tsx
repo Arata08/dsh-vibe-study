@@ -8,13 +8,12 @@ import type {NotesCardProps} from './contract.ts'
 import type {NotesDomain} from './state.ts'
 import type {Note, NoteAccess, Outline} from '../shared/model.ts'
 import css from './NotesCard.module.css'
+import {useTranslate} from './i18n.ts'
 
 // 笔记权限选项顺序，private 放最后
 const ACCESS_TIERS: readonly {value: NoteAccess; key: 'notes.access.readwrite' | 'notes.access.readable' | 'notes.access.private'}[] = [{value: 'readwrite', key: 'notes.access.readwrite'}, {value: 'readable', key: 'notes.access.readable'}, {value: 'private', key: 'notes.access.private'}]
 
 // Markdown 原语要求调用方提供界面文案
-const MARKDOWN_LABELS = {code: {copyLabel: '复制', copiedLabel: '已复制'}, footnotes: '脚注'}
-
 // 编辑窗口的位置与大小：宿主的 Modal 卡片尺寸与位置都写死，撑不开也拖不动，
 // 故编辑与查看都用 headless 自绘一个可拖动、可拉伸的浮窗
 interface WindowBox {
@@ -72,6 +71,8 @@ interface ConfirmDialog {
 export type NotesPanelProps = Pick<NotesCardProps, 'card' | 't'> & {readonly domain: NotesDomain, readonly outlineId?: string | null, readonly outlines?: readonly Outline[], readonly listVisible?: boolean}
 
 export function NotesPanel({domain, card, t, outlineId = null, outlines = [], listVisible = true}: NotesPanelProps) {
+  t = useTranslate(t)
+  const mdLabels = {code: {copyLabel: t('md.copy'), copiedLabel: t('md.copied')}, footnotes: t('md.footnotes')}
   const notes = domain.notes
   const [editor, setEditor] = useState<EditorDraft | null>(null)
   const [busy, setBusy] = useState(false)
@@ -324,7 +325,7 @@ export function NotesPanel({domain, card, t, outlineId = null, outlines = [], li
 
                   <div className={css.reading}>
                       {viewer.tags.length > 0 && <div className={css.readingTags}>{viewer.tags.map(tag => <span key={tag} className={css.readingTag}>{tag}</span>)}</div>}
-                      <div className={css.readingBody}>{viewer.markdown.trim() === '' ? t('notes.emptyContent') : <MarkdownText text={viewer.markdown} labels={MARKDOWN_LABELS}/>}</div>
+                      <div className={css.readingBody}>{viewer.markdown.trim() === '' ? t('notes.emptyContent') : <MarkdownText text={viewer.markdown} labels={mdLabels}/>}</div>
                   </div>
 
                   <div className={css.floatingFooter}>

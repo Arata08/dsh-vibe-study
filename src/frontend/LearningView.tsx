@@ -13,6 +13,7 @@ import {OutlineTreeCanvas} from './OutlineTreeCanvas.tsx'
 import {defaultCollapsed, lessonTitlesOf, projectOutlineTree} from './outlineTree.ts'
 import {DUE_REVIEW_STARTED_EVENT} from '../shared/constants.ts'
 import css from './LearningView.module.css'
+import {useTranslate} from './i18n.ts'
 
 // 分组的下属节点多到这个数，初次打开就把它收起，免得一棵树铺成一眼望不到边的一排小卡
 const GROUP_COLLAPSE_AT = 6
@@ -50,10 +51,14 @@ function ownerOutlineIdOf(data: LearningDataDto, target: InbandTarget): string |
     return plan?.outlineId ?? data.temporaryReviews.rounds.find(round => round.artifactId === target.artifactId)?.outlineId ?? null
 }
 
-function workflowLabel(outline: Outline): string {
-    if (outline.workflow.phase === 'not-started') return '未开始'
-    if (outline.workflow.phase === 'completed') return '已完成'
-    return outline.workflow.phase === 'learning' ? '学习中' : '答疑中'
+function workflowLabel(outline: Outline, t: ViewFace['t']): string {
+    if (outline.workflow.phase === 'not-started') return t('lv.notStarted')
+    if (outline.workflow.phase === 'completed') return t('lv.completed')
+    return outline.workflow.phase === 'learning' ? t('lv.learning') : t('lv.qa')
+}
+
+function uiIsZh(t: ViewFace['t']): boolean {
+    return t('settings.language.zh') === '简体中文'
 }
 
 function artifactOf(artifacts: readonly ArtifactSummary[], artifactId?: string): ArtifactSummary | null {
@@ -86,9 +91,9 @@ function ArtifactBlock({artifact, category, face, deletable = false}: {artifact:
                 </div>
                 <div className={css.artifactActions}>
                     <Button size="sm" variant="outline" onClick={() => onPreview(category, artifact.artifactId)}>{t('artifact.preview')}</Button>
-                    {activeRuns.length === 0 && <Button size="sm" variant="outline" disabled={creating} onClick={() => void createRun()}>{creating ? t('state.loading') : '直接作答'}</Button>}
+                    {activeRuns.length === 0 && <Button size="sm" variant="outline" disabled={creating} onClick={() => void createRun()}>{creating ? t('state.loading') : t('lv.directAnswer')}</Button>}
                     {activeRuns.length === 0 && <Button size="sm" variant="primary" onClick={() => onInband(category, artifact.artifactId)}>{t('artifact.inband')}</Button>}
-                    {deletable && <Button size="sm" variant="ghost" onClick={() => { face.onConfirm(`确定删除工件「${artifact.title}」及其全部作答吗？`, () => { void api.deleteArtifact(category, artifact.artifactId) }) }}>删除</Button>}
+                    {deletable && <Button size="sm" variant="ghost" onClick={() => { face.onConfirm(t('lv.deleteArtifactConfirm', {title: artifact.title}), () => { void api.deleteArtifact(category, artifact.artifactId) }) }}>{t('card.notes.delete')}</Button>}
                 </div>
             </div>
 
@@ -97,17 +102,17 @@ function ArtifactBlock({artifact, category, face, deletable = false}: {artifact:
                     {artifact.runs.map((run, index) => (
                         <li key={run.runId} className={css.runRow}>
                             {/* 第一次作答在前：用序号代替 UUID — 没人会拿一串十六进制去认一次作答 */}
-                            <span className={css.runIndex}>{`第 ${artifact.runs.length - index} 次`}</span>
+                            <span className={css.runIndex}>{t('lv.attemptNth', {n: artifact.runs.length - index})}</span>
                             {/* 评分与评语是这条记录最该被看到的东西；模型没给就退回状态文字 */}
-                            {run.verdict?.score !== undefined && <span className={clsx(css.scoreBadge, run.verdict.score >= 85 ? css.scoreHigh : run.verdict.score >= 60 ? css.scoreMid : css.scoreLow)}>{`${run.verdict.score} 分`}</span>}
+                            {run.verdict?.score !== undefined && <span className={clsx(css.scoreBadge, run.verdict.score >= 85 ? css.scoreHigh : run.verdict.score >= 60 ? css.scoreMid : css.scoreLow)}>{t('lv.scorePoints', {n: run.verdict.score})}</span>}
                             {run.verdict?.comment !== undefined && <span className={css.runComment} title={run.verdict.comment}>{run.verdict.comment}</span>}
-                            <span className={css.metaBadge}>{run.state === 'active' ? '进行中' : run.state === 'completed' ? '已完成' : '已放弃'}</span>
+                            <span className={css.metaBadge}>{run.state === 'active' ? t('lv.inProgress') : run.state === 'completed' ? t('lv.completed') : t('lv.aborted')}</span>
                             <span className={css.outlineMeta}>{new Date(run.modifiedAt).toLocaleString()}</span>
                             {run.hasFeedback && run.verdict === undefined && <span className={css.metaBadge}>{t('artifact.run.feedback')}</span>}
-                            {run.inBandSessionId !== undefined && <span className={css.metaBadge}>会话内 · {api.sessionTitle(run.inBandSessionId) ?? run.inBandSessionId.slice(0, 8)}</span>}
-                            {run.state === 'active' && run.inBandSessionId === undefined && <Button size="sm" variant="outline" onClick={() => onRun(category, artifact.artifactId, run.runId)}>继续作答</Button>}
-                            {run.state === 'active' && run.inBandSessionId === undefined && !hasInband && <Button size="sm" variant="primary" onClick={() => onInband(category, artifact.artifactId, run.runId)}>交给会话来继续</Button>}
-                            {run.state === 'active' && <Button size="sm" variant="ghost" onClick={() => void api.abortRun(category, artifact.artifactId, run.runId)}>放弃</Button>}
+                            {run.inBandSessionId !== undefined && <span className={css.metaBadge}>{t('lv.inbandShort')} · {api.sessionTitle(run.inBandSessionId) ?? run.inBandSessionId.slice(0, 8)}</span>}
+                            {run.state === 'active' && run.inBandSessionId === undefined && <Button size="sm" variant="outline" onClick={() => onRun(category, artifact.artifactId, run.runId)}>{t('lv.continueAnswer')}</Button>}
+                            {run.state === 'active' && run.inBandSessionId === undefined && !hasInband && <Button size="sm" variant="primary" onClick={() => onInband(category, artifact.artifactId, run.runId)}>{t('lv.handToSession')}</Button>}
+                            {run.state === 'active' && <Button size="sm" variant="ghost" onClick={() => void api.abortRun(category, artifact.artifactId, run.runId)}>{t('present.giveUp')}</Button>}
                         </li>
                     ))}
                 </ul>
@@ -140,13 +145,13 @@ function OutlineBlock({outline, state, active, face}: {outline: Outline; state: 
     // 一节课的工件与作答记录放在树下方：选中哪节看哪节，画布不必挤进这些操作
     const lesson = selected !== undefined && selected.kind === 'lesson' ? selected : undefined
     const boundArtifact = lesson === undefined ? null : artifactOf(state.lessons, outline.artifactBindings[lesson.id])
-    const lessonStateLabel = lesson === undefined ? '' : lesson.current ? workflowLabel(outline) : lesson.completed ? '已完成' : '未开始'
+    const lessonStateLabel = lesson === undefined ? '' : lesson.current ? workflowLabel(outline, face.t) : lesson.completed ? face.t('lv.completed') : face.t('lv.notStarted')
 
     return (
         <div className={css.outline}>
             <div className={css.outlineHeader}>
-                <button type="button" className={css.outlineToggle} aria-expanded={open} onClick={() => setOpen(value => !value)}><span className={css.outlineChevron} aria-hidden="true">{open ? '▾' : '▸'}</span><span className={css.outlineTitle}>{outline.title}</span>{active && <span className={css.badge}>{face.t('outlines.active')}</span>}<span className={css.outlineMeta}>{`${workflowLabel(outline)} · ${face.t('outlines.nodes', {n: layout.byId.size})}`}</span></button>
-                <Button size="sm" variant="ghost" onClick={event => { event.stopPropagation(); face.onConfirm(`确定删除纲目「${outline.title}」及其独占附属工件吗？`, () => { void face.api.deleteOutline(outline.id) }) }}>删除</Button>
+                <button type="button" className={css.outlineToggle} aria-expanded={open} onClick={() => setOpen(value => !value)}><span className={css.outlineChevron} aria-hidden="true">{open ? '▾' : '▸'}</span><span className={css.outlineTitle}>{outline.title}</span>{active && <span className={css.badge}>{face.t('outlines.active')}</span>}<span className={css.outlineMeta}>{`${workflowLabel(outline, face.t)} · ${face.t('outlines.nodes', {n: layout.byId.size})}`}</span></button>
+                <Button size="sm" variant="ghost" onClick={event => { event.stopPropagation(); face.onConfirm(face.t('lv.deleteOutlineConfirm', {title: outline.title}), () => { void face.api.deleteOutline(outline.id) }) }}>{face.t('card.notes.delete')}</Button>
             </div>
 
             {open && (
@@ -179,7 +184,7 @@ function OutlinesTab({state, activeOutlineId, face}: {state: LearningDataDto; ac
         <div className={css.section}>
             {state.outlines.length === 0 && <div className={css.empty}>{face.t('outlines.empty')}</div>}
             {state.outlines.map(outline => <OutlineBlock key={outline.id} outline={outline} state={state} active={outline.id === activeOutlineId} face={face}/>)}
-            {orphans.length > 0 && <h3 className={css.blockLabel}>游离课程工件</h3>}
+            {orphans.length > 0 && <h3 className={css.blockLabel}>{face.t('lv.orphanArtifacts')}</h3>}
             {orphans.map(artifact => <ArtifactBlock key={artifact.artifactId} artifact={artifact} category="lessons" face={face} deletable/>)}
         </div>
     )
@@ -190,10 +195,11 @@ function activeRound(plan: ReviewPlan): ReviewPlanRound | null {
 }
 
 function ReviewPlanBlock({plan, face, onStart, titles}: {plan: ReviewPlan; face: ViewFace; onStart: (planId: string) => void; titles: ReadonlyMap<string, string>}) {
+    const {t} = face
     const round = activeRound(plan)
     const dueAt = String(plan.card.due)
     const due = round === null && !Number.isNaN(Date.parse(dueAt)) && Date.parse(dueAt) <= Date.now()
-    return <div className={css.artifactBlock}><div className={css.cardRow}><span className={css.cardId}>{titles.get(plan.lessonId) ?? plan.lessonId}</span><span className={css.cardHistory}>{plan.rounds.filter(item => item.state === 'completed').length} 次已完成</span><span className={css.cardDue}>{round !== null ? '进行中' : due ? '已到期' : `计划于 ${new Date(dueAt).toLocaleString()}`}</span>{round === null && due && <Button size="sm" variant="primary" onClick={() => onStart(plan.id)}>开始复习</Button>}<Button size="sm" variant="outline" onClick={() => { face.onConfirm('删除计划并把历史工件转入临时复习区吗？', () => { void face.api.deleteReviewPlan(plan.id, true) }) }}>保留工件并删除计划</Button><Button size="sm" variant="ghost" onClick={() => { face.onConfirm('删除计划及其独占历史工件吗？', () => { void face.api.deleteReviewPlan(plan.id, false) }) }}>全部删除</Button></div><ul className={css.runList}>{plan.rounds.map((item, index) => <li key={item.id} className={css.runRow}><span className={css.runIndex}>{`第 ${index + 1} 次`}</span><span className={css.outlineMeta}>{new Date(item.startedAt).toLocaleString()}</span><span className={css.metaBadge}>{item.state === 'active' ? '进行中' : '已完成'}</span>{item.artifactId !== undefined && <span className={css.metaBadge}>工件 {item.artifactId}</span>}{item.completedAt !== undefined && <span className={css.outlineMeta}>{new Date(item.completedAt).toLocaleString()}</span>}</li>)}</ul></div>
+    return <div className={css.artifactBlock}><div className={css.cardRow}><span className={css.cardId}>{titles.get(plan.lessonId) ?? plan.lessonId}</span><span className={css.cardHistory}>{t('lv.completedCount', {n: plan.rounds.filter(item => item.state === 'completed').length})}</span><span className={css.cardDue}>{round !== null ? t('lv.inProgress') : due ? t('lv.dueNow') : t('lv.scheduledAt', {time: new Date(dueAt).toLocaleString()})}</span>{round === null && due && <Button size="sm" variant="primary" onClick={() => onStart(plan.id)}>{t('lv.startReview')}</Button>}<Button size="sm" variant="outline" onClick={() => { face.onConfirm(t('lv.deletePlanKeepConfirm'), () => { void face.api.deleteReviewPlan(plan.id, true) }) }}>{t('lv.deletePlanKeep')}</Button><Button size="sm" variant="ghost" onClick={() => { face.onConfirm(t('lv.deletePlanAllConfirm'), () => { void face.api.deleteReviewPlan(plan.id, false) }) }}>{t('lv.deleteAll')}</Button></div><ul className={css.runList}>{plan.rounds.map((item, index) => <li key={item.id} className={css.runRow}><span className={css.runIndex}>{t('lv.attemptNth', {n: index + 1})}</span><span className={css.outlineMeta}>{new Date(item.startedAt).toLocaleString()}</span><span className={css.metaBadge}>{item.state === 'active' ? t('lv.inProgress') : t('lv.completed')}</span>{item.artifactId !== undefined && <span className={css.metaBadge}>{t('lv.artifactPrefix', {id: item.artifactId})}</span>}{item.completedAt !== undefined && <span className={css.outlineMeta}>{new Date(item.completedAt).toLocaleString()}</span>}</li>)}</ul></div>
 }
 
 function ReviewsTab({state, face, onStart}: {state: LearningDataDto; face: ViewFace; onStart: (planId: string) => void}) {
@@ -205,16 +211,16 @@ function ReviewsTab({state, face, onStart}: {state: LearningDataDto; face: ViewF
 
     return (
         <div className={css.section}>
-            <h3 className={css.blockLabel}>复习计划</h3>
-            {state.reviewPlans.length === 0 && <div className={css.empty}>暂无复习计划</div>}
+            <h3 className={css.blockLabel}>{face.t('lv.reviewPlans')}</h3>
+            {state.reviewPlans.length === 0 && <div className={css.empty}>{face.t('lv.noReviewPlans')}</div>}
             {state.reviewPlans.map(plan => <ReviewPlanBlock key={plan.id} plan={plan} face={face} onStart={onStart} titles={titles}/>)}
-            <h3 className={css.blockLabel}>计划期次工件</h3>
+            <h3 className={css.blockLabel}>{face.t('lv.planRoundArtifacts')}</h3>
             {state.reviewPlans.flatMap(plan => plan.rounds).flatMap(round => round.artifactId === undefined ? [] : state.reviews.filter(artifact => artifact.artifactId === round.artifactId)).map(artifact => <ArtifactBlock key={artifact.artifactId} artifact={artifact} category="reviews" face={face}/>)}
-            <h3 className={css.blockLabel}>临时复习</h3>
-            {state.temporaryReviews.rounds.length > 0 && <ul className={css.runList}>{state.temporaryReviews.rounds.map((round, index) => <li key={round.id} className={css.runRow}><span className={css.runIndex}>{`第 ${index + 1} 次`}</span><span className={css.outlineMeta}>{titles.get(round.lessonId) ?? round.lessonId}</span><span className={css.metaBadge}>{round.artifactId === undefined ? '待生成工件' : '已绑定工件'}</span>{round.artifactId !== undefined && <span className={css.metaBadge}>{round.artifactId}</span>}</li>)}</ul>}
-            {temporaryArtifacts.length === 0 && <div className={css.empty}>暂无临时复习</div>}
+            <h3 className={css.blockLabel}>{face.t('lv.temporaryReviews')}</h3>
+            {state.temporaryReviews.rounds.length > 0 && <ul className={css.runList}>{state.temporaryReviews.rounds.map((round, index) => <li key={round.id} className={css.runRow}><span className={css.runIndex}>{face.t('lv.attemptNth', {n: index + 1})}</span><span className={css.outlineMeta}>{titles.get(round.lessonId) ?? round.lessonId}</span><span className={css.metaBadge}>{round.artifactId === undefined ? face.t('lv.pendingArtifact') : face.t('tree.hasArtifact')}</span>{round.artifactId !== undefined && <span className={css.metaBadge}>{round.artifactId}</span>}</li>)}</ul>}
+            {temporaryArtifacts.length === 0 && <div className={css.empty}>{face.t('lv.noTemporaryReviews')}</div>}
             {temporaryArtifacts.map(artifact => <ArtifactBlock key={artifact.artifactId} artifact={artifact} category="reviews" face={face} deletable/>)}
-            {unexplained.length > 0 && <h3 className={css.blockLabel}>未挂载复习工件</h3>}
+            {unexplained.length > 0 && <h3 className={css.blockLabel}>{face.t('lv.unattachedReviews')}</h3>}
             {unexplained.map(artifact => <ArtifactBlock key={artifact.artifactId} artifact={artifact} category="reviews" face={face} deletable/>)}
         </div>
     )
@@ -230,7 +236,8 @@ function paneHeightOf(host: HTMLElement | null): number {
 }
 
 export function LearningView(props: LearningViewProps) {
-    const {api, notes, useLearning, useNotes, useProjection, useStore, actions, t, sessionId, switchToChat} = props
+    const {api, notes, useLearning, useNotes, useProjection, useStore, actions, sessionId, switchToChat} = props
+    const t = useTranslate(props.t)
     const learning = useLearning(source => source.learning)
     const notesDomain = useNotes(source => source.notes)
     const projection = useProjection('dvsLearning') ?? {entered: false, activeOutlineId: null, delegatedFrom: null}
@@ -308,7 +315,7 @@ export function LearningView(props: LearningViewProps) {
 
     const paneRun = preview?.runId === undefined ? null : allArtifacts.find(artifact => artifact.artifactId === preview.artifactId)?.runs.find(run => run.runId === preview.runId) ?? null
     const paneUrl = preview === null ? null : preview.runId === undefined ? api.artifactUrl(preview.category, preview.artifactId) : api.runUrl(preview.category, preview.artifactId, preview.runId)
-    const paneLabel = preview?.runId === undefined ? '只读预览' : paneRun?.state === 'active' ? '作答中' : '本次作答已结束'
+    const paneLabel = preview?.runId === undefined ? t('lv.readonlyPreview') : paneRun?.state === 'active' ? t('lv.answering') : t('lv.attemptEnded')
 
     // 拖预览区上沿调高度：越往上拉越高，夹在 160 到面板九成之间，免得把列表和工具栏挤没
     const startResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -397,16 +404,16 @@ export function LearningView(props: LearningViewProps) {
             </header>
 
             <div className={css.body}>
-                {learning.phase === 'error' ? <div className={css.status}>{learning.error ?? t('state.error')}</div> : learning.phase === 'idle' ? <div className={css.status}>{t('state.idle')}</div> : learning.data === null ? <div className={css.status}>{t('state.loading')}</div> : tab === 'outlines' ? <OutlinesTab state={learning.data} activeOutlineId={projection.activeOutlineId} face={face}/> : tab === 'reviews' ? <ReviewsTab state={learning.data} face={face} onStart={planId => setInbandTarget({kind: 'due-review', planId})}/> : <div className={css.section}>{learning.data.quizzes.length === 0 && <div className={css.empty}>暂无小测工件</div>}{learning.data.quizzes.map(artifact => <ArtifactBlock key={artifact.artifactId} artifact={artifact} category="quizzes" face={face} deletable/>)}</div>}
+                {learning.phase === 'error' ? <div className={css.status}>{learning.error ?? t('state.error')}</div> : learning.phase === 'idle' ? <div className={css.status}>{t('state.idle')}</div> : learning.data === null ? <div className={css.status}>{t('state.loading')}</div> : tab === 'outlines' ? <OutlinesTab state={learning.data} activeOutlineId={projection.activeOutlineId} face={face}/> : tab === 'reviews' ? <ReviewsTab state={learning.data} face={face} onStart={planId => setInbandTarget({kind: 'due-review', planId})}/> : <div className={css.section}>{learning.data.quizzes.length === 0 && <div className={css.empty}>{t('lv.noQuizzes')}</div>}{learning.data.quizzes.map(artifact => <ArtifactBlock key={artifact.artifactId} artifact={artifact} category="quizzes" face={face} deletable/>)}</div>}
             </div>
 
             {preview !== null && paneUrl !== null && (
                 <div className={css.preview} data-fullscreen={paneFull || undefined} style={paneFull ? undefined : {height: paneHeight ?? paneHeightOf(frameRef.current)}}>
-                    <div className={css.previewResize} onPointerDown={startResize} title="拖动调整高度" role="separator" aria-orientation="horizontal"/>
+                    <div className={css.previewResize} onPointerDown={startResize} title={t('lv.dragResizeHeight')} role="separator" aria-orientation="horizontal"/>
                     <div className={css.previewHeader}>
                         <span className={css.previewLabel}>{paneLabel}</span>
                         <span className={css.previewActions}>
-                            <Button size="sm" variant="ghost" onClick={() => setPaneFull(value => !value)}>{paneFull ? '退出放大' : '放大'}</Button>
+                            <Button size="sm" variant="ghost" onClick={() => setPaneFull(value => !value)}>{paneFull ? t('lv.exitExpand') : t('lv.expand')}</Button>
                             <Button size="sm" variant="ghost" onClick={() => actions.setPreview(null)}>{t('artifact.previewClose')}</Button>
                         </span>
                     </div>
@@ -414,7 +421,7 @@ export function LearningView(props: LearningViewProps) {
                 </div>
             )}
 
-            <Modal open={confirmDialog !== null} onClose={() => setConfirmDialog(null)} closeLabel={t('notes.cancel')} title="确认删除" footer={<><Button variant="outline" onClick={() => setConfirmDialog(null)}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { const run = confirmDialog?.run; setConfirmDialog(null); run?.() }}>确认</Button></>}><p className={css.inbandHint}>{confirmDialog?.text ?? ''}</p></Modal>
+            <Modal open={confirmDialog !== null} onClose={() => setConfirmDialog(null)} closeLabel={t('notes.cancel')} title={t('lv.confirmDeleteTitle')} footer={<><Button variant="outline" onClick={() => setConfirmDialog(null)}>{t('notes.cancel')}</Button><Button variant="primary" onClick={() => { const run = confirmDialog?.run; setConfirmDialog(null); run?.() }}>{t('lv.confirmDelete')}</Button></>}><p className={css.inbandHint}>{confirmDialog?.text ?? ''}</p></Modal>
 
             <Modal
                 open={dialog?.stage === 'session'}
@@ -426,8 +433,8 @@ export function LearningView(props: LearningViewProps) {
                     <div className={css.inbandFooter}>
                         <Button size="sm" variant="outline" onClick={() => setDialog(null)}>{t('notes.cancel')}</Button>
                         {recommended !== null && (
-                            <Button size="sm" variant="outline" title={`推荐：${recommended.title}`} onClick={() => chooseSession(recommended.sessionId)}>
-                                <span className={css.inbandButtonText}>{`推荐：${recommended.title}`}</span>
+                            <Button size="sm" variant="outline" title={t('lv.recommendedPrefix', {title: recommended.title})} onClick={() => chooseSession(recommended.sessionId)}>
+                                <span className={css.inbandButtonText}>{t('lv.recommendedPrefix', {title: recommended.title})}</span>
                             </Button>
                         )}
                         <Button size="sm" variant="primary" disabled={currentSessionHasInband} onClick={() => chooseSession(String(sessionId))}>{t('artifact.inband.current')}</Button>
@@ -435,7 +442,7 @@ export function LearningView(props: LearningViewProps) {
                     </div>
                 )}
             >
-                <p className={css.inbandHint}>{currentSessionHasInband ? '当前会话已有正在进行的会话内呈现，可改用其他会话' : '选择由哪个会话的模型来呈现、批改并跟进'}{recommended !== null && `。「${recommended.title}」最近推进过所属大纲`}</p>
+                <p className={css.inbandHint}>{currentSessionHasInband ? t('lv.inbandHasActive') : t('lv.inbandHintDefault')}{recommended !== null && ` · ${t('lv.inbandRecommendedSuffix', {title: recommended.title})}`}</p>
             </Modal>
 
             {dialog?.stage === 'outline' && (
@@ -443,17 +450,17 @@ export function LearningView(props: LearningViewProps) {
                     open
                     onClose={() => setDialog(null)}
                     closeLabel={t('notes.cancel')}
-                    title="当前会话激活着另一个大纲"
+                    title={t('lv.outlineConflictTitle')}
                     className={css.inbandDialog}
                     footer={(
                         <div className={css.inbandFooter}>
-                            <Button size="sm" variant="outline" onClick={() => setDialog(null)}>取消</Button>
-                            <Button size="sm" variant="outline" onClick={() => void deliver(dialog.target, String(sessionId), 'keep')}>{dialog.target.kind === 'artifact' ? '仅回看（不切换）' : '不切换，直接开始'}</Button>
-                            <Button size="sm" variant="primary" onClick={() => void deliver(dialog.target, String(sessionId), 'switch')}>{dialog.target.kind === 'artifact' ? '切换并呈现' : '切换大纲并开始复习'}</Button>
+                            <Button size="sm" variant="outline" onClick={() => setDialog(null)}>{t('notes.cancel')}</Button>
+                            <Button size="sm" variant="outline" onClick={() => void deliver(dialog.target, String(sessionId), 'keep')}>{dialog.target.kind === 'artifact' ? t('lv.viewOnly') : t('lv.startWithoutSwitch')}</Button>
+                            <Button size="sm" variant="primary" onClick={() => void deliver(dialog.target, String(sessionId), 'switch')}>{dialog.target.kind === 'artifact' ? t('lv.switchAndPresent') : t('lv.switchAndReview')}</Button>
                         </div>
                     )}
                 >
-                    <p className={css.inbandHint}>{`当前会话激活的是「${dialog.activeOutlineTitle}」，而${dialog.target.kind === 'artifact' ? '该工件' : '该复习'}属于「${dialog.ownerOutlineTitle}」。切换后模型会按「${dialog.ownerOutlineTitle}」的进度跟进；不切换则${dialog.target.kind === 'artifact' ? '只作回看，不改变学习进度' : '照常复习，但会话的激活大纲保持不变'}。`}</p>
+                    <p className={css.inbandHint}>{t('lv.outlineConflictBody', {active: dialog.activeOutlineTitle, owner: dialog.ownerOutlineTitle, kindLabel: dialog.target.kind === 'artifact' ? (uiIsZh(t) ? '该工件' : 'this artifact') : (uiIsZh(t) ? '该复习' : 'this review'), actionHint: dialog.target.kind === 'artifact' ? (uiIsZh(t) ? '只作回看，不改变学习进度' : 'this is review-only and does not change learning progress') : (uiIsZh(t) ? '照常复习，但会话的激活大纲保持不变' : 'review still proceeds and this session keeps its active outline')})}</p>
                 </Modal>
             )}
         </div>

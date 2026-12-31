@@ -49,7 +49,7 @@ export interface LearningDataDto {
 
 export interface DataChangeDto {
   readonly id: number
-  readonly channel: 'workspace' | 'learning' | 'notes' | 'reset'
+  readonly channel: 'workspace' | 'learning' | 'notes' | 'settings' | 'reset'
   readonly workspaceId?: string
 }
 

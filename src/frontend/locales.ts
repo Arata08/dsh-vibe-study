@@ -113,6 +113,97 @@ export type VibeLearningKey =
   | 'card.review.overdue'
   | 'card.review.start'
   | 'card.review.failed'
+  | 'card.present.sub.waiting.lesson'
+  | 'card.present.sub.waiting.review'
+  | 'card.present.sub.waiting.quiz'
+  | 'card.present.sub.open'
+  | 'present.aborted'
+  | 'present.runAborted'
+  | 'present.processing'
+  | 'present.giveUp'
+  | 'present.askQuestion'
+  | 'present.opening'
+  | 'present.tutorOpenFailed'
+  | 'present.runEnded'
+  | 'present.fullscreenOpened'
+  | 'md.copy'
+  | 'md.copied'
+  | 'md.footnotes'
+  | 'json.confirmContent'
+  | 'json.copyValue'
+  | 'json.copyJson'
+  | 'json.copyPath'
+  | 'json.copyPrettyJson'
+  | 'json.copyCompactJson'
+  | 'json.copyFailed'
+  | 'json.collapse'
+  | 'json.expand'
+  | 'lv.notStarted'
+  | 'lv.completed'
+  | 'lv.learning'
+  | 'lv.qa'
+  | 'lv.directAnswer'
+  | 'lv.deleteArtifactConfirm'
+  | 'lv.attemptNth'
+  | 'lv.scorePoints'
+  | 'lv.inProgress'
+  | 'lv.aborted'
+  | 'lv.inbandShort'
+  | 'lv.continueAnswer'
+  | 'lv.handToSession'
+  | 'lv.deleteOutlineConfirm'
+  | 'lv.orphanArtifacts'
+  | 'lv.completedCount'
+  | 'lv.dueNow'
+  | 'lv.scheduledAt'
+  | 'lv.startReview'
+  | 'lv.deletePlanKeepConfirm'
+  | 'lv.deletePlanKeep'
+  | 'lv.deletePlanAllConfirm'
+  | 'lv.deleteAll'
+  | 'lv.artifactPrefix'
+  | 'lv.reviewPlans'
+  | 'lv.noReviewPlans'
+  | 'lv.planRoundArtifacts'
+  | 'lv.temporaryReviews'
+  | 'lv.noTemporaryReviews'
+  | 'lv.pendingArtifact'
+  | 'lv.unattachedReviews'
+  | 'lv.noQuizzes'
+  | 'lv.readonlyPreview'
+  | 'lv.answering'
+  | 'lv.attemptEnded'
+  | 'lv.dragResizeHeight'
+  | 'lv.exitExpand'
+  | 'lv.expand'
+  | 'lv.confirmDeleteTitle'
+  | 'lv.confirmDelete'
+  | 'lv.recommendedPrefix'
+  | 'lv.inbandHasActive'
+  | 'lv.inbandHintDefault'
+  | 'lv.inbandRecommendedSuffix'
+  | 'lv.outlineConflictTitle'
+  | 'lv.outlineConflictBody'
+  | 'lv.viewOnly'
+  | 'lv.startWithoutSwitch'
+  | 'lv.switchAndPresent'
+  | 'lv.switchAndReview'
+  | 'sidechat.titlePrefix'
+  | 'sidechat.forkFailed'
+  | 'sidechat.forkNoTurns'
+  | 'sidechat.forkInvalidId'
+  | 'sidechat.tutorMarkFailed'
+  | 'sidechat.sidebarUnsupported'
+  | 'sidechat.remoteMissing'
+  | 'sidechat.rightMissing'
+  | 'sidechat.quoteFailedManual'
+  | 'settings.language.title'
+  | 'settings.language.description'
+  | 'settings.language.auto'
+  | 'settings.language.zh'
+  | 'settings.language.en'
+  | 'settings.language.saved'
+  | 'settings.language.saveFailed'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -233,6 +324,97 @@ export const zh: Record<VibeLearningKey, string> = {
   'card.review.overdue': '已到期 {hours} 小时',
   'card.review.start': '开始',
   'card.review.failed': '没能开始这次复习',
+  'card.present.sub.waiting.lesson': '课件等待作答',
+  'card.present.sub.waiting.review': '复习等待作答',
+  'card.present.sub.waiting.quiz': '小测等待作答',
+  'card.present.sub.open': '点此打开',
+  'present.aborted': '已放弃',
+  'present.runAborted': 'Run 已放弃',
+  'present.processing': '处理中',
+  'present.giveUp': '放弃',
+  'present.askQuestion': '有问题',
+  'present.opening': '打开中',
+  'present.tutorOpenFailed': '答疑会话没能打开：{message}',
+  'present.runEnded': '本次 Run 已终结',
+  'present.fullscreenOpened': '课件已全屏打开 · {title}',
+  'md.copy': '复制',
+  'md.copied': '已复制',
+  'md.footnotes': '脚注',
+  'json.confirmContent': '确认内容',
+  'json.copyValue': '复制值',
+  'json.copyJson': '复制 JSON',
+  'json.copyPath': '复制路径',
+  'json.copyPrettyJson': '复制格式化 JSON',
+  'json.copyCompactJson': '复制紧凑 JSON',
+  'json.copyFailed': '复制失败',
+  'json.collapse': '折叠',
+  'json.expand': '展开',
+  'lv.notStarted': '未开始',
+  'lv.completed': '已完成',
+  'lv.learning': '学习中',
+  'lv.qa': '答疑中',
+  'lv.directAnswer': '直接作答',
+  'lv.deleteArtifactConfirm': '确定删除工件「{title}」及其全部作答吗？',
+  'lv.attemptNth': '第 {n} 次',
+  'lv.scorePoints': '{n} 分',
+  'lv.inProgress': '进行中',
+  'lv.aborted': '已放弃',
+  'lv.inbandShort': '会话内',
+  'lv.continueAnswer': '继续作答',
+  'lv.handToSession': '交给会话来继续',
+  'lv.deleteOutlineConfirm': '确定删除纲目「{title}」及其独占附属工件吗？',
+  'lv.orphanArtifacts': '游离课程工件',
+  'lv.completedCount': '{n} 次已完成',
+  'lv.dueNow': '已到期',
+  'lv.scheduledAt': '计划于 {time}',
+  'lv.startReview': '开始复习',
+  'lv.deletePlanKeepConfirm': '删除计划并把历史工件转入临时复习区吗？',
+  'lv.deletePlanKeep': '保留工件并删除计划',
+  'lv.deletePlanAllConfirm': '删除计划及其独占历史工件吗？',
+  'lv.deleteAll': '全部删除',
+  'lv.artifactPrefix': '工件 {id}',
+  'lv.reviewPlans': '复习计划',
+  'lv.noReviewPlans': '暂无复习计划',
+  'lv.planRoundArtifacts': '计划期次工件',
+  'lv.temporaryReviews': '临时复习',
+  'lv.noTemporaryReviews': '暂无临时复习',
+  'lv.pendingArtifact': '待生成工件',
+  'lv.unattachedReviews': '未挂载复习工件',
+  'lv.noQuizzes': '暂无小测工件',
+  'lv.readonlyPreview': '只读预览',
+  'lv.answering': '作答中',
+  'lv.attemptEnded': '本次作答已结束',
+  'lv.dragResizeHeight': '拖动调整高度',
+  'lv.exitExpand': '退出放大',
+  'lv.expand': '放大',
+  'lv.confirmDeleteTitle': '确认删除',
+  'lv.confirmDelete': '确认',
+  'lv.recommendedPrefix': '推荐：{title}',
+  'lv.inbandHasActive': '当前会话已有正在进行的会话内呈现，可改用其他会话',
+  'lv.inbandHintDefault': '选择由哪个会话的模型来呈现、批改并跟进',
+  'lv.inbandRecommendedSuffix': '「{title}」最近推进过所属大纲',
+  'lv.outlineConflictTitle': '当前会话激活着另一个大纲',
+  'lv.outlineConflictBody': '当前会话激活的是「{active}」，而{kindLabel}属于「{owner}」。切换后模型会按「{owner}」的进度跟进；不切换则{actionHint}。',
+  'lv.viewOnly': '仅回看（不切换）',
+  'lv.startWithoutSwitch': '不切换，直接开始',
+  'lv.switchAndPresent': '切换并呈现',
+  'lv.switchAndReview': '切换大纲并开始复习',
+  'sidechat.titlePrefix': '氛围学习答疑',
+  'sidechat.forkFailed': '开侧边答疑失败：{reason}',
+  'sidechat.forkNoTurns': '（当前会话还没有开始过任何回合，请先在主会话里发送一条消息后再开答疑）',
+  'sidechat.forkInvalidId': '开侧边答疑失败：官方 sidechat.fork 没有返回有效的 sessionId',
+  'sidechat.tutorMarkFailed': '开侧边答疑失败：答疑会话 {id} 已创建但登记只读答疑身份失败（{reason}）',
+  'sidechat.sidebarUnsupported': '开侧边答疑失败：宿主右侧栏服务（sidebarRight）不支持打开资源页签',
+  'sidechat.remoteMissing': '开侧边答疑失败：官方侧边对话服务（remote.sidechat）不可用，请安装并启用与当前 DSH 版本一致的 {plugin}（不再需要 better-sidebar 的旧版 sidechat 路由）',
+  'sidechat.rightMissing': '开侧边答疑失败：宿主右侧栏服务（sidebarRight）不可用，无法打开侧边答疑页签',
+  'sidechat.quoteFailedManual': '引文没能写进右侧答疑输入框，答疑页签已打开，请手动粘贴选中的文字',
+  'settings.language.title': '语言 / Language',
+  'settings.language.description': '选择 Vibe Study 界面、交互提示和课件内容的默认语言。选择“跟随系统”时界面跟随 DSH 语言设置，教学内容默认使用中文。',
+  'settings.language.auto': '跟随系统 / 界面语言（教学默认中文）',
+  'settings.language.zh': '简体中文',
+  'settings.language.en': 'English',
+  'settings.language.saved': '已保存并生效',
+  'settings.language.saveFailed': '保存失败：{message}',
 }
 
 // 英文词典
@@ -349,4 +531,95 @@ export const en: Record<VibeLearningKey, string> = {
   'card.review.overdue': 'Overdue by {hours}h',
   'card.review.start': 'Start',
   'card.review.failed': 'Could not start the review',
+  'card.present.sub.waiting.lesson': 'Lesson awaiting answers',
+  'card.present.sub.waiting.review': 'Review awaiting answers',
+  'card.present.sub.waiting.quiz': 'Quiz awaiting answers',
+  'card.present.sub.open': 'Click to open',
+  'present.aborted': 'Aborted',
+  'present.runAborted': 'Run aborted',
+  'present.processing': 'Working…',
+  'present.giveUp': 'Give up',
+  'present.askQuestion': 'Ask',
+  'present.opening': 'Opening…',
+  'present.tutorOpenFailed': 'Could not open tutor session: {message}',
+  'present.runEnded': 'This Run has ended',
+  'present.fullscreenOpened': 'Lesson opened fullscreen · {title}',
+  'md.copy': 'Copy',
+  'md.copied': 'Copied',
+  'md.footnotes': 'Footnotes',
+  'json.confirmContent': 'Confirmation content',
+  'json.copyValue': 'Copy value',
+  'json.copyJson': 'Copy JSON',
+  'json.copyPath': 'Copy path',
+  'json.copyPrettyJson': 'Copy pretty JSON',
+  'json.copyCompactJson': 'Copy compact JSON',
+  'json.copyFailed': 'Copy failed',
+  'json.collapse': 'Collapse',
+  'json.expand': 'Expand',
+  'lv.notStarted': 'Not started',
+  'lv.completed': 'Completed',
+  'lv.learning': 'In progress',
+  'lv.qa': 'Q&A',
+  'lv.directAnswer': 'Answer directly',
+  'lv.deleteArtifactConfirm': 'Delete artifact "{title}" and all its attempts?',
+  'lv.attemptNth': 'Attempt {n}',
+  'lv.scorePoints': '{n} pts',
+  'lv.inProgress': 'In progress',
+  'lv.aborted': 'Aborted',
+  'lv.inbandShort': 'In-band',
+  'lv.continueAnswer': 'Continue answering',
+  'lv.handToSession': 'Continue in session',
+  'lv.deleteOutlineConfirm': 'Delete outline "{title}" and its exclusive artifacts?',
+  'lv.orphanArtifacts': 'Unassigned lesson artifacts',
+  'lv.completedCount': '{n} completed',
+  'lv.dueNow': 'Due now',
+  'lv.scheduledAt': 'Scheduled for {time}',
+  'lv.startReview': 'Start review',
+  'lv.deletePlanKeepConfirm': 'Delete this plan and move its historical artifacts to temporary reviews?',
+  'lv.deletePlanKeep': 'Keep artifacts, delete plan',
+  'lv.deletePlanAllConfirm': 'Delete this plan and its exclusive historical artifacts?',
+  'lv.deleteAll': 'Delete all',
+  'lv.artifactPrefix': 'Artifact {id}',
+  'lv.reviewPlans': 'Review plans',
+  'lv.noReviewPlans': 'No review plans yet',
+  'lv.planRoundArtifacts': 'Planned round artifacts',
+  'lv.temporaryReviews': 'Temporary reviews',
+  'lv.noTemporaryReviews': 'No temporary reviews',
+  'lv.pendingArtifact': 'Artifact pending',
+  'lv.unattachedReviews': 'Unassigned review artifacts',
+  'lv.noQuizzes': 'No quiz artifacts yet',
+  'lv.readonlyPreview': 'Read-only preview',
+  'lv.answering': 'Answering',
+  'lv.attemptEnded': 'Attempt finished',
+  'lv.dragResizeHeight': 'Drag to resize height',
+  'lv.exitExpand': 'Exit fullscreen',
+  'lv.expand': 'Expand',
+  'lv.confirmDeleteTitle': 'Confirm deletion',
+  'lv.confirmDelete': 'Confirm',
+  'lv.recommendedPrefix': 'Recommended: {title}',
+  'lv.inbandHasActive': 'This session already has an active in-band presentation. Choose another session.',
+  'lv.inbandHintDefault': 'Choose which session model presents, grades, and follows up',
+  'lv.inbandRecommendedSuffix': '"{title}" recently advanced the owner outline',
+  'lv.outlineConflictTitle': 'Current session has another active outline',
+  'lv.outlineConflictBody': 'This session has "{active}" active, while {kindLabel} belongs to "{owner}". Switching lets the model follow "{owner}" progress; keeping the current outline means {actionHint}.',
+  'lv.viewOnly': 'Review only (do not switch)',
+  'lv.startWithoutSwitch': 'Start without switching',
+  'lv.switchAndPresent': 'Switch & present',
+  'lv.switchAndReview': 'Switch outline & review',
+  'sidechat.titlePrefix': 'Vibe Study Tutor',
+  'sidechat.forkFailed': 'Failed to open side tutor chat: {reason}',
+  'sidechat.forkNoTurns': ' (this session has not completed a turn yet — send a message in the main session before opening tutor chat)',
+  'sidechat.forkInvalidId': 'Failed to open side tutor chat: sidechat.fork returned no valid sessionId',
+  'sidechat.tutorMarkFailed': 'Failed to open side tutor chat: session {id} was created but marking its read-only tutor role failed ({reason})',
+  'sidechat.sidebarUnsupported': 'Failed to open side tutor chat: the host right sidebar service does not support opening resource tabs',
+  'sidechat.remoteMissing': 'Failed to open side tutor chat: the official sidechat service (remote.sidechat) is unavailable. Install and enable {plugin} matching your DSH version.',
+  'sidechat.rightMissing': 'Failed to open side tutor chat: the host right sidebar service (sidebarRight) is unavailable',
+  'sidechat.quoteFailedManual': 'The quote could not be written into the side chat input. The tab is open — paste the selected text manually.',
+  'settings.language.title': 'Language / 语言',
+  'settings.language.description': 'Choose the language for Vibe Study UI, prompts, and course artifacts. "Auto" follows the DSH UI language for UI text and uses Chinese for teaching by default.',
+  'settings.language.auto': 'Auto (DSH UI / system)',
+  'settings.language.zh': '简体中文',
+  'settings.language.en': 'English',
+  'settings.language.saved': 'Saved and applied',
+  'settings.language.saveFailed': 'Save failed: {message}',
 }

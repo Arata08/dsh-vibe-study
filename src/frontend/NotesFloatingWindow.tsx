@@ -5,6 +5,7 @@ import {createPortal} from 'react-dom'
 import {centerColumnRight} from './fullscreen-layout.ts'
 import {NotesPanel, type NotesPanelProps} from './NotesPanel.tsx'
 import css from './NotesFloatingWindow.module.css'
+import {useTranslate} from './i18n.ts'
 
 type Props = Pick<NotesPanelProps, 'domain' | 'card' | 'outlines' | 't'> & {
     readonly open: boolean
@@ -53,6 +54,7 @@ function defaultBox(): NotesFloatBox {
 }
 
 export function NotesFloatingWindow({open, onClose, domain, card, outlines, t}: Props) {
+  t = useTranslate(t)
     const [box, setBox] = useState<NotesFloatBox>(() => defaultBox())
     const instanceId = useRef<symbol>(Symbol('notes-window'))
     const onCloseRef = useRef(onClose)

@@ -3,7 +3,7 @@
 import {randomUUID} from 'node:crypto'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
-import {Service, type Context} from '@deepseek-ai/cordis'
+import {Service, type Context, type Volatile} from '@deepseek-ai/cordis'
 import type {ProjectionHandle} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-tools'
 import {SessionId as brandSessionId} from '@deepseek-ai/dsh-session'
@@ -16,6 +16,7 @@ import {installLearnCommand} from '../command/index.ts'
 import type {ArtifactId, ArtifactKind} from '../shared/artifacts.ts'
 import {CORDIS_CONTEXT_LEARNING, CORDIS_SECTION_SNAPSHOT} from '../shared/constants.ts'
 import {samePath} from '../shared/path.ts'
+import {isDvsLanguagePreference, normalizeLanguagePreference, type DvsLanguagePreference, type DvsResolvedLanguage} from '../shared/language.ts'
 import type {ArtifactSummary, Outline, OutlinePhase, ReviewPlan, ReviewRating, RunOutcome, TemporaryReviewPlanRoundManifest} from '../shared/model.ts'
 import type {SessionDvsLearningState} from '../shared/projection.ts'
 import {installCourseAuthoringSkill} from '../skill/index.ts'
@@ -35,6 +36,7 @@ import type {PanelOutlineMode, PanelSessionContext} from './panel-intent.ts'
 import {DEFAULT_PRESENT_TIMEOUT_MS, presentInBand} from './present.ts'
 import {PreviewKeyring} from './preview.ts'
 import {AUTHOR_GUIDE, BOOT_LINE, FULL_GUIDE, renderSnapshot, TUTOR_GUIDE} from './prompt.ts'
+import {AUTHOR_GUIDE_EN, BOOT_LINE_EN, FULL_GUIDE_EN, renderSnapshotEn, TUTOR_GUIDE_EN} from './prompt-en.ts'
 import {ReviewPlanStore, type PreparedReviewPlan, type ReviewPlanCreationInput} from './review-plan.ts'
 import {RunStore} from './run.ts'
 import {snapshotLearningWorkspaceState} from './snapshot.ts'
@@ -66,6 +68,12 @@ export interface Config {
     readonly delegationToolNames?: string[]
     readonly reviewLearningSteps?: string[] // 新复习计划的短期学习步，如 ['30m', '1h']
     readonly reviewRelearningSteps?: string[] // 复习评 again 后的重学步，如 ['30m']
+    readonly language?: Volatile<DvsLanguagePreference> | DvsLanguagePreference // auto 跟随界面语言；zh/en 固定
+}
+
+interface ConfigEditorLike {
+    entries(): Array<{options?: {id?: string}; fiber?: unknown}>
+    edit(entry: unknown, change: (current: Record<string, unknown>, inherited: Record<string, unknown>) => Record<string, unknown>): Promise<void>
 }
 
 // 会话在 DVS 中的角色：根学习会话、创作子代理、答疑子会话、与学习无关
@@ -95,7 +103,7 @@ function noticeMessage(summary: string, text: string) {
 
 // TIPS：核心服务
 export class LearningService extends Service {
-    static Config: z<Config> = z.object({dataDir: z.string().default(join(homedir(), '.dsh-vibe-study')), presentTimeoutMs: z.number().default(DEFAULT_PRESENT_TIMEOUT_MS), delegationToolNames: z.array(z.string()).default(DEFAULT_DELEGATION_TOOL_NAMES), reviewLearningSteps: z.array(z.string()).default(DEFAULT_LEARNING_STEPS), reviewRelearningSteps: z.array(z.string()).default(DEFAULT_RELEARNING_STEPS)})
+    static Config: z<{dataDir?: string; presentTimeoutMs?: number; delegationToolNames?: string[]; reviewLearningSteps?: string[]; reviewRelearningSteps?: string[]; language?: DvsLanguagePreference}, Config> = z.object({dataDir: z.string().default(join(homedir(), '.dsh-vibe-study')), presentTimeoutMs: z.number().default(DEFAULT_PRESENT_TIMEOUT_MS), delegationToolNames: z.array(z.string()).default(DEFAULT_DELEGATION_TOOL_NAMES), reviewLearningSteps: z.array(z.string()).default(DEFAULT_LEARNING_STEPS), reviewRelearningSteps: z.array(z.string()).default(DEFAULT_RELEARNING_STEPS), language: z.union(['auto', 'zh', 'en']).default('auto').volatile()}) as unknown as z<{language?: DvsLanguagePreference}, Config>
 
     readonly notes: NotesStore
     private readonly scheduler: FSRS
@@ -107,6 +115,8 @@ export class LearningService extends Service {
     private projection: ProjectionHandle<SessionDvsLearningState> | undefined
     private learningTools: LearningTools | undefined
     private readonly previews = new PreviewKeyring() // 每个进程一份，用于签发只读预览凭证
+    private volatileLanguageFallback: DvsLanguagePreference | null = null // 测试/无 configEditor 环境里的内存回退
+    private hostLocaleCache: string | undefined = undefined // 缓存的宿主界面语言（settings 命名空间 locale 的 preference）
     private readonly seenOutlineRevisions = new Map<string, number>() // 会话最近看到的大纲修订号，仅在本进程内有效
     private readonly readOutlineRevisions = new Map<string, number>() // 会话经 get_outline 或自身写入真正读到的大纲修订号，快照只记基线不算
 
@@ -114,7 +124,7 @@ export class LearningService extends Service {
     private installEssentialCapabilities(ctx: Context): void {
         ctx.inject(['commands'], (scope: Context) => installLearnCommand(scope, this))
 
-        ctx.inject(['skills'], (scope: Context) => installCourseAuthoringSkill(scope))
+        ctx.inject(['skills'], (scope: Context) => installCourseAuthoringSkill(scope, () => this.aiLanguage()))
 
         ctx.inject(['agents', 'webServer'], (scope: Context) => installLearningRoutes(scope, this))
 
@@ -135,8 +145,10 @@ export class LearningService extends Service {
     constructor(ctx: Context, public config: Config) {
         super(ctx, 'learning')
 
-        this.notes = new NotesStore(config.dataDir ?? join(homedir(), '.dsh-vibe-study'), () => this.dataChanges.publish('notes'))
-        this.scheduler = createScheduler(config.reviewLearningSteps ?? DEFAULT_LEARNING_STEPS, config.reviewRelearningSteps ?? DEFAULT_RELEARNING_STEPS)
+        const normalizedConfig = config
+        this.config = normalizedConfig
+        this.notes = new NotesStore(normalizedConfig.dataDir ?? join(homedir(), '.dsh-vibe-study'), () => this.dataChanges.publish('notes'))
+        this.scheduler = createScheduler(normalizedConfig.reviewLearningSteps ?? DEFAULT_LEARNING_STEPS, normalizedConfig.reviewRelearningSteps ?? DEFAULT_RELEARNING_STEPS)
 
         this.installEssentialCapabilities(ctx)
 
@@ -147,6 +159,12 @@ export class LearningService extends Service {
                 if (agent === undefined) return ''
 
                 const audience = this.audienceOf(agent)
+                if (this.aiLanguage() === 'en') {
+                    if (audience === 'root') return FULL_GUIDE_EN
+                    if (audience === 'author') return AUTHOR_GUIDE_EN
+                    if (audience === 'tutor') return TUTOR_GUIDE_EN
+                    return agent.session.header.origin === 'subagent' ? '' : BOOT_LINE_EN
+                }
                 if (audience === 'root') return FULL_GUIDE
                 if (audience === 'author') return AUTHOR_GUIDE
                 if (audience === 'tutor') return TUTOR_GUIDE
@@ -164,6 +182,42 @@ export class LearningService extends Service {
         ctx.on('session/event', (_session, event) => {
             if (typeof event.type === 'string' && event.type.startsWith('plugin:dsh-vibe-study/')) this.learningTools?.refresh()
         })
+
+        // language 是 .volatile() 字段：其他窗口或配置编辑器改它时不重启插件，广播 settings 让界面立即同步
+        ctx.on('loader/volatile-update' as never, ((paths: readonly (readonly string[])[]) => {
+            if (Array.isArray(paths) && paths.some(path => path[0] === 'language')) this.dataChanges.publish('settings')
+        }) as never)
+
+        // 宿主 locale 配置变化时刷新缓存并通知前端；auto 模式下 AI 教学语言跟随宿主界面语言
+        const readHostLocale = (): string | undefined => {
+            const getEditor = (this.ctx.get as (name: string) => unknown).bind(this.ctx)
+            const editor = getEditor('configEditor') as ConfigEditorLike | undefined
+            if (editor === undefined) return undefined
+            const localeRow = editor.entries().find(row => row.options?.id === 'locale' || row.options?.id === 'ui-locale')
+            if (localeRow === undefined || localeRow.fiber === undefined || localeRow.fiber === null) return undefined
+            const cfg = (localeRow.fiber as {effectiveConfig?: unknown; options?: {config?: Record<string, unknown>}}).effectiveConfig ?? (localeRow.fiber as {options?: {config?: Record<string, unknown>}}).options?.config
+            if (cfg === null || typeof cfg !== 'object') return undefined
+            const raw = (cfg as Record<string, unknown>).preference
+            if (typeof raw === 'string') return raw
+            if (raw !== null && typeof raw === 'object' && typeof (raw as {get?: () => unknown}).get === 'function') {
+                const val = (raw as {get: () => unknown}).get()
+                return typeof val === 'string' ? val : undefined
+            }
+            return undefined
+        }
+        const refreshHostLocale = (): void => {
+            try {
+                const next = readHostLocale()
+                const prev = this.hostLocaleCache
+                this.hostLocaleCache = next
+                if (next !== prev && this.languagePreference() === 'auto') this.dataChanges.publish('settings')
+            } catch {
+                // configEditor 未就绪时保持原缓存
+            }
+        }
+        refreshHostLocale()
+        ctx.on('loader/volatile-update' as never, (() => refreshHostLocale()) as never)
+        ctx.on('settings/document-updated' as never, (() => refreshHostLocale()) as never)
 
         // 创作子代理首次开步前，把归属写进它自己的日志，使其冷恢复时不必依赖父会话仍然在线
         ctx.on('agent/pre-step', async ({agent}, next) => {
@@ -192,7 +246,8 @@ export class LearningService extends Service {
 
             const snapshot = cwd === null ? {workspaceId: '', learningDirExists: false, activeOutlineId: state.activeOutlineId, outlines: [], currentLesson: null, dueReviews: [], problem: '学习会话没有工作区目录'} satisfies LearningSnapshot : await this.snapshotLearningWorkspaceState(cwd, state.activeOutlineId)
             const stale = cwd === null || state.activeOutlineId === null ? undefined : await this.staleOutlineOf(agent, cwd, state.activeOutlineId)
-            const text = renderSnapshot(stale === undefined ? snapshot : {...snapshot, staleOutline: stale})
+            const full = stale === undefined ? snapshot : {...snapshot, staleOutline: stale}
+            const text = this.aiLanguage() === 'en' ? renderSnapshotEn(full) : renderSnapshot(full)
 
             return {...result, contexts: [...result.contexts, {name: CORDIS_SECTION_SNAPSHOT, text}]}
         }, {prepend: true})
@@ -201,6 +256,64 @@ export class LearningService extends Service {
     // ctor之后的async init
     protected async [Service.init]() {
         await this.notes.load()
+    }
+
+    // 配置的原始偏好：兼容 Volatile 包装与测试里的普通字符串
+    languagePreference(): DvsLanguagePreference {
+        if (this.volatileLanguageFallback !== null) return this.volatileLanguageFallback
+        const raw: unknown = this.config.language
+        if (typeof raw === 'object' && raw !== null && typeof (raw as Volatile<DvsLanguagePreference>).get === 'function') {
+            return normalizeLanguagePreference((raw as Volatile<DvsLanguagePreference>).get())
+        }
+        return normalizeLanguagePreference(raw)
+    }
+
+    // 给模型用的语言：auto 时跟随宿主界面语言（zh* -> 中文，其他 -> 英文），zh/en 时固定
+    aiLanguage(): DvsResolvedLanguage {
+        const pref = this.languagePreference()
+        if (pref === 'en') return 'en'
+        if (pref === 'zh') return 'zh'
+        const host = this.hostLocaleCache
+        if (typeof host === 'string') return host.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+        return 'zh'
+    }
+
+    // 界面可显式指定语言（界面跟随自己的 locale）；auto 或未指定时退回 aiLanguage
+    effectiveLanguage(requested?: unknown): DvsResolvedLanguage {
+        const pref = this.languagePreference()
+        if (pref !== 'auto') return pref
+        if (requested === 'en' || requested === 'zh') return requested
+        return this.aiLanguage()
+    }
+
+    // 持久化语言偏好：优先走宿主 configEditor 写 profile patch；测试/无编辑器时退到内存 volatile
+    async setLanguagePreference(value: unknown): Promise<{readonly ok: boolean; readonly language: DvsLanguagePreference; readonly error?: string}> {
+        if (!isDvsLanguagePreference(value)) return {ok: false, language: this.languagePreference(), error: 'Invalid language: expected auto, zh, or en'}
+
+        const getEditor = (this.ctx.get as (name: string) => unknown).bind(this.ctx)
+        const editor = getEditor('configEditor') as ConfigEditorLike | undefined
+        const entry = (this.ctx.fiber as {entry?: unknown}).entry
+
+        if (editor !== undefined && entry !== undefined) {
+            const managed = editor.entries().some(row => row === entry)
+            if (managed) {
+                try {
+                    await editor.edit(entry, current => ({...current, language: value}))
+                    this.volatileLanguageFallback = null
+                    this.dataChanges.publish('settings')
+                    return {ok: true, language: this.languagePreference()}
+                } catch (error: unknown) {
+                    return {ok: false, language: this.languagePreference(), error: error instanceof Error ? error.message : String(error)}
+                }
+            }
+        }
+
+        this.volatileLanguageFallback = value
+        if (this.config.language !== undefined && typeof (this.config.language as Volatile<DvsLanguagePreference>).get !== 'function') {
+            (this.config as {language?: DvsLanguagePreference}).language = value
+        }
+        this.dataChanges.publish('settings')
+        return {ok: true, language: value}
     }
 
     // ---取领域能力---

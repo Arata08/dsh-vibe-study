@@ -6,9 +6,11 @@ import {IconChevronDownOutlineMedium} from '@deepseek-ai/dsh-client-ui-primitive
 import type {NotesCardProps} from './contract.ts'
 import {NotesPanel} from './NotesPanel.tsx'
 import css from './NotesCard.module.css'
+import {useTranslate} from './i18n.ts'
 
 // TIPS：常驻展现。渲染可折叠的笔记卡片
-export function NotesCard({useNotes, useLearning, card, t}: NotesCardProps) {
+export function NotesCard({useNotes, useLearning, card, t: fallbackT}: NotesCardProps) {
+  const t = useTranslate(fallbackT)
   const notesDomain = useNotes(source => source.notes)
   // 「归属」下拉的候选项：学习域还没拉到时就只剩「不归属任何大纲」
   const outlines = useLearning(source => source.learning).data?.outlines ?? []

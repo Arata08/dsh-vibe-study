@@ -9,6 +9,7 @@ import type {ArtifactRunDescriptor} from '../shared/api.ts'
 import {PRESENT_FOCUS_EVENT} from '../shared/constants.ts'
 import {NotesFloatingWindow} from './NotesFloatingWindow.tsx'
 import css from './PresentArtifactToolView.module.css'
+import {useTranslate} from './i18n.ts'
 
 type SettleOutcome = 'completed' | 'aborted' | 'timed-out' | 'interrupted' | 'error'
 
@@ -37,7 +38,8 @@ function metaDescriptorOf(block: ToolResultNode): ArtifactRunDescriptor | null {
 // 不给 allow-same-origin：工件页在不透明源里运行，碰不到宿主页面的凭据与同源接口
 const FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals allow-popups'
 
-export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescriptor, abortRun, onOpenTutor, notes, useNotes, useLearning, useDisclosure}: PresentToolViewProps) {
+export function InBandPresentArtifactView({callId, block, cwd, t: fallbackT, resolveDescriptor, abortRun, onOpenTutor, notes, useNotes, useLearning, useDisclosure}: PresentToolViewProps) {
+    const t = useTranslate(fallbackT)
     const notesDomain = useNotes(source => source.notes)
     // 笔记的「归属」下拉要列大纲，学习域读不到时退化成只剩「不归属任何大纲」
     const outlines = useLearning(source => source.learning).data?.outlines ?? []
@@ -201,18 +203,18 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
         }
     }
 
-    const settledStatus = !settled ? t('present.runningWaiting') : outcome === 'completed' ? t('present.outcome.submitted') : outcome === 'aborted' ? '已放弃' : outcome === 'timed-out' ? t('present.outcome.timeout') : outcome === 'interrupted' ? t('present.outcome.interrupted') : t('present.outcome.error')
-    const status = manuallyAborted ? `${settledStatus} · Run 已放弃` : settledStatus
+    const settledStatus = !settled ? t('present.runningWaiting') : outcome === 'completed' ? t('present.outcome.submitted') : outcome === 'aborted' ? t('present.aborted') : outcome === 'timed-out' ? t('present.outcome.timeout') : outcome === 'interrupted' ? t('present.outcome.interrupted') : t('present.outcome.error')
+    const status = manuallyAborted ? `${settledStatus} · ${t('present.runAborted')}` : settledStatus
 
     // 头与内容分开写：普通态就地渲染，全屏态把整块搬进 portal
     const head = (
         <div className={css.header}>
             <button type="button" className={css.summary} aria-expanded={expanded} onClick={disclosure.toggle}><span className={css.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span><span className={css.title}>{descriptor?.title ?? t('present.title')}</span><span className={css.sep} aria-hidden>·</span><span className={css.outcome}>{status}</span></button>
             <div className={css.actions}>
-                {runCanRemainActive && descriptor !== null && <button type="button" className={css.miniButton} disabled={aborting} onClick={() => void abort()}>{aborting ? '处理中' : '放弃'}</button>}
+                {runCanRemainActive && descriptor !== null && <button type="button" className={css.miniButton} disabled={aborting} onClick={() => void abort()}>{aborting ? t('present.processing') : t('present.giveUp')}</button>}
                 {expanded && descriptor !== null && runCanRemainActive && <button type="button" className={css.miniButton} onClick={() => setFrameKey(key => key + 1)}>{t('present.refresh')}</button>}
                 {expanded && descriptor !== null && runCanRemainActive && <button type="button" className={css.miniButton} data-active={notesOpen || undefined} onClick={() => { setNotesOpen(value => !value); setExpandedNow(true) }}>{t('present.notes')}</button>}
-                {descriptor !== null && <button type="button" className={css.miniButton} disabled={tuting} onClick={() => void openTutor()}>{tuting ? '打开中' : '有问题'}</button>}
+                {descriptor !== null && <button type="button" className={css.miniButton} disabled={tuting} onClick={() => void openTutor()}>{tuting ? t('present.opening') : t('present.askQuestion')}</button>}
                 {expanded && descriptor !== null && <button type="button" className={css.miniButton} onClick={() => setFullscreen(value => !value)}>{fullscreenActive ? t('present.exitFullscreen') : t('present.fullscreen')}</button>}
                 {!fullscreenActive && <button type="button" className={css.miniButton} onClick={disclosure.toggle}>{expanded ? t('present.collapse') : t('present.expand')}</button>}
             </div>
@@ -221,13 +223,13 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
 
     const body = (
         <>
-            {tutorError !== null && <div className={css.error}>{`答疑会话没能打开：${tutorError}`}</div>}
+            {tutorError !== null && <div className={css.error}>{t('present.tutorOpenFailed', {message: tutorError})}</div>}
             {expanded && descriptor !== null && runCanRemainActive && (
                 <div className={css.stage}>
                     <div className={css.frameWrap}><div className={css.urlBar}><span className={css.urlLabel}>{t('present.url')}</span><span className={css.url}>{descriptor.url}</span></div><iframe ref={frameRef} key={frameKey} className={css.frame} src={descriptor.url} title={descriptor.title} sandbox={FRAME_SANDBOX} allow="clipboard-write"/></div>
                 </div>
             )}
-            {expanded && descriptor !== null && !runCanRemainActive && <div className={css.status}>本次 Run 已终结</div>}
+            {expanded && descriptor !== null && !runCanRemainActive && <div className={css.status}>{t('present.runEnded')}</div>}
             {expanded && descriptor === null && <div className={css.status}>{settled || fetchFailed ? t('present.unavailable') : t('present.preparing')}</div>}
         </>
     )
@@ -278,7 +280,7 @@ export function InBandPresentArtifactView({callId, block, cwd, t, resolveDescrip
     // 原位只留一根「已全屏」的提示条，不给它再撑一块空白
     const lesson = fullscreenActive ? (
         <>
-            <div className={css.placeholder} ref={rootRef} data-outcome={outcome ?? 'running'}><span className={css.placeholderText}>{`课件已全屏打开 · ${descriptor?.title ?? ''}`}</span></div>
+            <div className={css.placeholder} ref={rootRef} data-outcome={outcome ?? 'running'}><span className={css.placeholderText}>{t('present.fullscreenOpened', {title: descriptor?.title ?? ''})}</span></div>
             {createPortal(<div className={css.root} data-fullscreen data-dvs-present data-outcome={outcome ?? 'running'} style={{right: rightGap > 0 ? `${rightGap}px` : undefined}}>{head}{body}</div>, document.body)}
         </>
     ) : (

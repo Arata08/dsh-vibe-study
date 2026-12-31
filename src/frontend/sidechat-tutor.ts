@@ -16,6 +16,16 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import {findTutorSession, forgetSideChatThread, lastSideChatThread, markTutorSession, rememberSideChatThread} from './api.ts'
 import {appendQuoteToSideChat} from './sidechat-quote.ts'
 import type {OfficialSidebarRight, OfficialSidechatRemote} from './sidechat.d.ts'
+import {getLanguagePreference} from './i18n.ts'
+
+// 显式选英文时抛英文错误；auto/中文保持中文（与既有会话语言一致）
+function tutorErrorEnglish(): boolean {
+    try {
+        return getLanguagePreference() === 'en'
+    } catch {
+        return false
+    }
+}
 
 /** 官方侧边对话插件包名，同时也是它注册的 `sidechat` 页签类型 id */
 export const OFFICIAL_SIDECHAT_PLUGIN_ID = '@deepseek-ai/dsh-client-ui-sidechat'
@@ -24,7 +34,9 @@ export const OFFICIAL_SIDECHAT_PLUGIN_ID = '@deepseek-ai/dsh-client-ui-sidechat'
 export const SIDECHAT_ADDRESS_PREFIX = 'dsh-resource://sidechat/session/'
 
 /** 打开侧边答疑时的页签标题前缀 */
-const TUTOR_TITLE_PREFIX = '氛围学习答疑'
+function tutorTitlePrefix(): string {
+    return tutorErrorEnglish() ? 'Vibe Study Tutor' : '氛围学习答疑'
+}
 
 export function sidechatAddressOf(childId: string): string {
     return `${SIDECHAT_ADDRESS_PREFIX}${encodeURIComponent(childId)}`
@@ -133,7 +145,8 @@ async function resolveRememberedCandidate(ctx: ClientContext, rootSessionId: str
 
 // 通过官方 remote.sidechat.fork 切出一个新的答疑子会话，并立即登记 DVS tutor 归属
 async function forkNewTutorSession(ctx: ClientContext, remote: OfficialSidechatRemote, sourceSessionId: string, rootSessionId: string): Promise<string> {
-    const result = await remote.fork({sessionId: sourceSessionId as SessionId, titlePrefix: TUTOR_TITLE_PREFIX})
+    const en = tutorErrorEnglish()
+    const result = await remote.fork({sessionId: sourceSessionId as SessionId, titlePrefix: tutorTitlePrefix()})
 
     if (!result.ok) {
         const {error} = result
@@ -146,19 +159,20 @@ async function forkNewTutorSession(ctx: ClientContext, remote: OfficialSidechatR
             return childId
         }
 
-        const reason = error.message !== undefined && error.message !== '' ? `${error.code ?? 'fork-failed'}: ${error.message}` : (error.code ?? '未知原因')
-        const hint = error.code === 'session/fork-unavailable' ? '（当前会话还没有开始过任何回合，请先在主会话里发送一条消息后再开答疑）' : ''
-        throw new Error(`DVS：开侧边答疑失败：${reason}${hint}`)
+        const reason = error.message !== undefined && error.message !== '' ? `${error.code ?? 'fork-failed'}: ${error.message}` : (error.code ?? (en ? 'unknown reason' : '未知原因'))
+        const hint = error.code === 'session/fork-unavailable' ? (en ? ' (this session has not completed a turn yet — send a message in the main session first)' : '（当前会话还没有开始过任何回合，请先在主会话里发送一条消息后再开答疑）') : ''
+        throw new Error(en ? `DVS: Failed to open side tutor chat: ${reason}${hint}` : `DVS：开侧边答疑失败：${reason}${hint}`)
     }
 
     const childId = result.value.sessionId
-    if (typeof childId !== 'string' || childId.length === 0) throw new Error('DVS：开侧边答疑失败：官方 sidechat.fork 没有返回有效的 sessionId')
+    if (typeof childId !== 'string' || childId.length === 0) throw new Error(en ? 'DVS: Failed to open side tutor chat: sidechat.fork returned no valid sessionId' : 'DVS：开侧边答疑失败：官方 sidechat.fork 没有返回有效的 sessionId')
 
     // 答疑身份必须落实（tutoredFrom 是只读答疑角色的判定依据）：失败不静默吞掉，直接报错避免开出一个非只读的普通分叉
     try {
         await markTutorSession(childId, rootSessionId)
     } catch (error: unknown) {
-        throw new Error(`DVS：开侧边答疑失败：答疑会话 ${childId} 已创建但登记只读答疑身份失败（${error instanceof Error ? error.message : String(error)}）`)
+        const why = error instanceof Error ? error.message : String(error)
+        throw new Error(en ? `DVS: Failed to open side tutor chat: session ${childId} was created but marking its read-only tutor role failed (${why})` : `DVS：开侧边答疑失败：答疑会话 ${childId} 已创建但登记只读答疑身份失败（${why}）`)
     }
 
     rememberSideChatThread(rootSessionId, childId)
@@ -181,7 +195,7 @@ function openSidechatResourceInRight(ctx: ClientContext, right: OfficialSidebarR
         return
     }
 
-    throw new Error('DVS：开侧边答疑失败：宿主右侧栏服务（sidebarRight）不支持打开资源页签')
+    throw new Error(tutorErrorEnglish() ? 'DVS: Failed to open side tutor chat: the host right sidebar service does not support opening resource tabs' : 'DVS：开侧边答疑失败：宿主右侧栏服务（sidebarRight）不支持打开资源页签')
 }
 
 /**
@@ -193,11 +207,13 @@ function openSidechatResourceInRight(ctx: ClientContext, right: OfficialSidebarR
 export async function openOrFocusTutorSession(ctx: ClientContext, sessionId: string, quoteText?: string): Promise<string> {
     const remote = officialSidechatRemoteOf(ctx)
     if (remote === undefined) {
-        throw new Error(`DVS：开侧边答疑失败：官方侧边对话服务（remote.sidechat）不可用，请安装并启用与当前 DSH 版本一致的 ${OFFICIAL_SIDECHAT_PLUGIN_ID}（不再需要 better-sidebar 的旧版 sidechat 路由）`)
+        throw new Error(tutorErrorEnglish()
+            ? `DVS: Failed to open side tutor chat: the official sidechat service (remote.sidechat) is unavailable. Install and enable ${OFFICIAL_SIDECHAT_PLUGIN_ID} matching your DSH version (the legacy better-sidebar route is no longer used).`
+            : `DVS：开侧边答疑失败：官方侧边对话服务（remote.sidechat）不可用，请安装并启用与当前 DSH 版本一致的 ${OFFICIAL_SIDECHAT_PLUGIN_ID}（不再需要 better-sidebar 的旧版 sidechat 路由）`)
     }
 
     const right = officialSidebarRightOf(ctx)
-    if (right === undefined) throw new Error('DVS：开侧边答疑失败：宿主右侧栏服务（sidebarRight）不可用，无法打开侧边答疑页签')
+    if (right === undefined) throw new Error(tutorErrorEnglish() ? 'DVS: Failed to open side tutor chat: the host right sidebar service (sidebarRight) is unavailable' : 'DVS：开侧边答疑失败：宿主右侧栏服务（sidebarRight）不可用，无法打开侧边答疑页签')
 
     // 侧边会话不能嵌套分叉：若调用点给的是某个侧边会话 id，回溯到它的主会话
     let rootSessionId = sessionId
@@ -232,7 +248,7 @@ export async function openOrFocusTutorSession(ctx: ClientContext, sessionId: str
 
     if (quoteText !== undefined && quoteText.trim() !== '') {
         const ok = await appendQuoteToSideChat(ctx, childId, quoteText, 4000)
-        if (!ok) throw new Error('引文没能写进右侧答疑输入框，答疑页签已打开，请手动粘贴选中的文字')
+        if (!ok) throw new Error(tutorErrorEnglish() ? 'The quote could not be written into the side chat input. The tab is open — paste the selected text manually.' : '引文没能写进右侧答疑输入框，答疑页签已打开，请手动粘贴选中的文字')
     }
 
     return childId
