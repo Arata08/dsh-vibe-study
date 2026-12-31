@@ -662,7 +662,7 @@ await check('笔记：删纲目时退化成全局笔记，而不是跟着纲目�
 // ---双语 / i18n 回归---
 
 await check('语言：Config schema 默认 language=auto 且支持 .volatile()，设置接口在写入后即时切换 AI 语言与发布 settings 事件', async () => {
-    const parsed = LearningService.Config({})
+    const parsed = (await import('../lib/core/index.js')).learningConfigSchema({})
     assert.equal(parsed.language.get(), 'auto', '默认 language 应为 auto')
 
     const events = []
@@ -730,6 +730,34 @@ await check('语言：英文 README、locale 元数据与中英文 detail 文档
         const detail = await readFile(new URL(`../${meta.meta.detail}`, import.meta.url), 'utf8')
         assert.ok(detail.includes('./images/'), `${meta.meta.detail} 应引用 ./images/ 下的图片`)
     }
+})
+
+await check('入口：模拟 DSH Loader（unwrapExports 取 default + Config 校验一次）挂载插件，服务成功激活且语言接口可用', async () => {
+    const {Context} = await import('@deepseek-ai/cordis')
+    const entryModule = await import('../lib/index.js')
+    // DSH Loader unwrapExports: exports.default ?? exports
+    const resolved = entryModule.default ?? entryModule
+    assert.equal(typeof resolved.apply, 'function', 'default 导出必须带 apply 方法')
+
+    const root = new Context()
+    root.provide('commands', {register: () => () => {}})
+    root.provide('skills', {register: () => () => {}})
+    root.provide('tools', {register: () => () => {}, restrict: () => () => {}})
+    root.provide('agents', {})
+    root.provide('webServer', {register: () => () => {}})
+    root.provide('sessionProjections', {register: async () => ({stateOf: () => ({entered: false}), dispose: () => {}})})
+    root.provide('systemPrompt', {context: () => () => {}})
+
+    // Loader 把原始配置交给 ctx.plugin(resolvedPlugin, rawConfig)，由 Cordis 内部执行一次 Config 校验
+    const fiber = await root.plugin(resolved, {dataDir: await mkdtemp(join(tmpdir(), 'dvs-entry-'))})
+    await new Promise(resolve => setTimeout(resolve, 150))
+    assert.equal(fiber.state, 2, '插件 fiber 应为 ACTIVE 状态')
+    assert.ok(root.learning !== undefined, 'LearningService 必须在 Loader 方式挂载后存活')
+    assert.equal(root.learning.languagePreference(), 'auto')
+
+    const beforeLang = await root.learning.setLanguagePreference('en')
+    assert.equal(beforeLang.ok, true)
+    assert.equal(root.learning.aiLanguage(), 'en')
 })
 
 // ---汇总---

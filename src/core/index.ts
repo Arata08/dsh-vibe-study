@@ -84,6 +84,12 @@ export type LearningAudience = 'root' | 'author' | 'tutor' | 'none'
 const LIVE_AGENT_WAIT_MS = 5_000
 const DEFAULT_DELEGATION_TOOL_NAMES = ['subagent', 'subagent_fork', 'subagent_oar', 'spawn_teammate']
 
+// 配置 Schema 只在顶层入口导出一次（Loader 校验），LearningService 本身不声明 static Config，
+// 防止 ctx.plugin(LearningService, 已校验 config) 再次用 schema 校验 language（已被包装为 Volatile 引用）时报
+// `expected "auto" | "zh" | "en" but got {}`。
+export const learningConfigSchema: z<{dataDir?: string; presentTimeoutMs?: number; delegationToolNames?: string[]; reviewLearningSteps?: string[]; reviewRelearningSteps?: string[]; language?: DvsLanguagePreference}, {dataDir: string; presentTimeoutMs: number; delegationToolNames: string[]; reviewLearningSteps: string[]; reviewRelearningSteps: string[]; language: Volatile<DvsLanguagePreference>}> = z.object({dataDir: z.string().default(join(homedir(), '.dsh-vibe-study')), presentTimeoutMs: z.number().default(DEFAULT_PRESENT_TIMEOUT_MS), delegationToolNames: z.array(z.string()).default(DEFAULT_DELEGATION_TOOL_NAMES), reviewLearningSteps: z.array(z.string()).default(DEFAULT_LEARNING_STEPS), reviewRelearningSteps: z.array(z.string()).default(DEFAULT_RELEARNING_STEPS), language: z.union(['auto', 'zh', 'en']).default('auto').volatile()})
+
+
 const EMPTY_STATE: SessionDvsLearningState = {entered: false, activeOutlineId: null, delegatedFrom: null, tutoredFrom: null}
 
 // sessionProjections.register 是异步的：在投影句柄就绪前直接从会话日志现场折叠，
@@ -103,7 +109,6 @@ function noticeMessage(summary: string, text: string) {
 
 // TIPS：核心服务
 export class LearningService extends Service {
-    static Config: z<{dataDir?: string; presentTimeoutMs?: number; delegationToolNames?: string[]; reviewLearningSteps?: string[]; reviewRelearningSteps?: string[]; language?: DvsLanguagePreference}, Config> = z.object({dataDir: z.string().default(join(homedir(), '.dsh-vibe-study')), presentTimeoutMs: z.number().default(DEFAULT_PRESENT_TIMEOUT_MS), delegationToolNames: z.array(z.string()).default(DEFAULT_DELEGATION_TOOL_NAMES), reviewLearningSteps: z.array(z.string()).default(DEFAULT_LEARNING_STEPS), reviewRelearningSteps: z.array(z.string()).default(DEFAULT_RELEARNING_STEPS), language: z.union(['auto', 'zh', 'en']).default('auto').volatile()}) as unknown as z<{language?: DvsLanguagePreference}, Config>
 
     readonly notes: NotesStore
     private readonly scheduler: FSRS
