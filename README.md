@@ -56,7 +56,7 @@ dsh plugin --profile web add dsh-vibe-study
 dsh web
 ```
 
-要求 DeepSeek Harness `>=0.3.0-rc.1 <0.4.0` 或 `>=0.4.0-rc.1 <0.5.0`（`engines.dsh` 写作 `>=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0`，同时兼容 0.3.x 与 0.4.x 正式版及后续预发布版）、Node `>=24.9.0`。0.4.x 宿主可搭配 `dsh-better-sidebar@0.37.0` 或更高版本，也可不装。
+要求 DeepSeek Harness `>=0.3.0-rc.1 <0.4.0` 或 `>=0.4.0-rc.1 <0.5.0`（`engines.dsh` 写作 `>=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0`，同时兼容 0.3.x 与 0.4.x 正式版及后续预发布版；已在 `0.4.0-rc.2` 上验证）、Node `>=24.9.0`。0.4.x 宿主可搭配 `dsh-better-sidebar@0.37.0` 或更高版本，也可不装。
 
 从 git 直接装也可以，但 `lib/` 不进仓库，必须先 `pnpm install && pnpm build` 才有产物；`prepare` 脚本会在安装时自动补这一步。
 
